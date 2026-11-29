@@ -10,7 +10,9 @@ import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { DashboardView } from './components/dashboard/DashboardView';
 import { OrdersView } from './components/orders/OrdersView';
-import { OrderEntryModal } from './components/orders/OrderEntryModal';
+import { OrderEntryModal, type InfluencerPreset } from './components/orders/OrderEntryModal';
+import { InfluencerService } from './services/influencerService';
+import { AdsService } from './services/adsService';
 import { ThermalLabel } from './components/label/ThermalLabel';
 import { Printer } from 'lucide-react';
 import type { Order, CompanySettings, PrintQueueItem, OrderStatus } from './types';
@@ -36,6 +38,7 @@ const pageLoaders = {
   WarrantyCardView: () => import('./components/warranty/WarrantyCardView').then((m) => ({ default: m.WarrantyCardView })),
   AgentView: () => import('./components/agent/AgentView').then((m) => ({ default: m.AgentView })),
   AdsView: () => import('./components/ads/AdsView').then((m) => ({ default: m.AdsView })),
+  InfluencersView: () => import('./components/influencers/InfluencersView').then((m) => ({ default: m.InfluencersView })),
   SuppliersView: () => import('./components/suppliers/SuppliersView').then((m) => ({ default: m.SuppliersView })),
   ClaimsView: () => import('./components/claims/ClaimsView').then((m) => ({ default: m.ClaimsView })),
   TrackingView: () => import('./components/tracking/TrackingView').then((m) => ({ default: m.TrackingView })),
@@ -60,6 +63,7 @@ const WarrantyCardView = lazy(pageLoaders.WarrantyCardView);
 const ClaimsView = lazy(pageLoaders.ClaimsView);
 const SuppliersView = lazy(pageLoaders.SuppliersView);
 const AdsView = lazy(pageLoaders.AdsView);
+const InfluencersView = lazy(pageLoaders.InfluencersView);
 const AgentView = lazy(pageLoaders.AgentView);
 const TrackingView = lazy(pageLoaders.TrackingView);
 const InventoryAdd = lazy(pageLoaders.InventoryAdd);
@@ -140,6 +144,7 @@ export function App() {
     return saved !== null ? saved === 'true' : true; // default: dark
   });
   const [isOrderModalOpen, setIsOrderModalOpen] = useState<boolean>(false);
+  const [influencerPreset, setInfluencerPreset] = useState<InfluencerPreset | null>(null);
   const [selectedOrderForLabel, setSelectedOrderForLabel] = useState<Order | null>(null);
   const [selectedOrderForWarrantyCard, setSelectedOrderForWarrantyCard] = useState<Order | null>(null);
   const [bulkPrintOrders, setBulkPrintOrders] = useState<Order[]>([]);
@@ -284,6 +289,16 @@ export function App() {
   const handleSaveOrder = async (newOrder: Order) => {
     const saved = await DataService.addOrder(newOrder);
     if (saved) {
+      const inf = /INF:([0-9a-f-]+)/i.exec(newOrder.notes || '');
+      if (inf) {
+        // a free gift: record what it cost us against the influencer
+        try {
+          const st = await AdsService.settings();
+          const qty = newOrder.item.quantity;
+          await InfluencerService.saveGift({ influencer_id: inf[1], gift_date: new Date().toISOString().slice(0, 10), product: newOrder.item.productName, qty, cost: Math.round((st.product_cost * qty + st.box + st.label + st.bag) * 100) / 100, order_id: newOrder.id, status: 'Sent' });
+        } catch (e) { console.error('Could not record the influencer gift', e); }
+      }
+      setInfluencerPreset(null);
       setOrders(await DataService.getOrders());
       setSelectedOrderForLabel(saved);
       navigateTo('generator');
@@ -461,6 +476,7 @@ export function App() {
           {activeTab === 'inventory-add' && <InventoryAdd />}
           {activeTab === 'suppliers' && <SuppliersView />}
           {activeTab === 'ads' && <AdsView orders={orders} />}
+          {activeTab === 'influencers' && <InfluencersView orders={orders} onCreateOrder={(p) => { setInfluencerPreset(p); setIsOrderModalOpen(true); }} />}
           {activeTab === 'agent' && <AgentView />}
           {activeTab === 'inventory-list' && <InventoryList />}
           {activeTab === 'inventory-search' && <InventorySearch />}
@@ -584,7 +600,8 @@ export function App() {
       {/* Order Creation Modal */}
       <OrderEntryModal
         isOpen={isOrderModalOpen}
-        onClose={() => setIsOrderModalOpen(false)}
+        onClose={() => { setIsOrderModalOpen(false); setInfluencerPreset(null); }}
+        influencer={influencerPreset}
         onSave={handleSaveOrder}
         settings={settings}
       />

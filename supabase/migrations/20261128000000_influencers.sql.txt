@@ -1,0 +1,42 @@
+-- Influencers who get free products, and each gift sent. Run once in Supabase SQL Editor. Safe to run again.
+create table if not exists public.influencers (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  platform text not null default 'Instagram',
+  handle text,
+  followers integer,
+  phone text,
+  city text,
+  address_line text,
+  district text,
+  state text,
+  pincode text,
+  note text,
+  created_at timestamptz default now()
+);
+alter table public.influencers add column if not exists address_line text;
+alter table public.influencers add column if not exists district text;
+alter table public.influencers add column if not exists state text;
+alter table public.influencers add column if not exists pincode text;
+create table if not exists public.influencer_gifts (
+  id uuid primary key default gen_random_uuid(),
+  influencer_id uuid not null references public.influencers(id) on delete cascade,
+  gift_date date not null default current_date,
+  product text not null,
+  qty integer not null default 1,
+  cost numeric not null default 0,       -- what the pieces cost us (product + packing)
+  shipping numeric not null default 0,   -- courier charge we paid
+  tracking text,
+  order_id text,                          -- the ZYL order made for this gift, if any
+  status text not null default 'To send', -- To send, Sent, Delivered, Posted
+  post_link text,
+  note text,
+  created_at timestamptz default now()
+);
+alter table public.influencer_gifts add column if not exists order_id text;
+alter table public.influencers enable row level security;
+alter table public.influencer_gifts enable row level security;
+drop policy if exists "signed in users only" on public.influencers;
+drop policy if exists "signed in users only" on public.influencer_gifts;
+create policy "signed in users only" on public.influencers for all to authenticated using (true) with check (true);
+create policy "signed in users only" on public.influencer_gifts for all to authenticated using (true) with check (true);

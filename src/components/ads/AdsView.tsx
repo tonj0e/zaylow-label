@@ -131,7 +131,7 @@ export const AdsView: React.FC<{ orders: Order[] }> = ({ orders }) => {
   const labelOf = (k: string) => (range === 'day' ? dmy(k) : range === 'week' ? `Week of ${dmy(k)}` : new Date(k + '-01T00:00:00').toLocaleString('en-IN', { month: 'long', year: 'numeric' }));
 
   return (
-    <div className="space-y-5 pb-10">
+    <div className="kdash min-h-full p-3 sm:p-5 md:p-7 space-y-5 pb-28 md:pb-10">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-3xl font-bold k-display flex items-center gap-2"><Megaphone className="w-7 h-7" /> Meta ads</h2>

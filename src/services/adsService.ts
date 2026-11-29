@@ -14,6 +14,9 @@ export const SETTING_LABEL: Record<keyof Settings, string> = {
   default_advance: 'Advance paid on COD orders that have none saved (₹)', price_normal: 'Prepaid price, normal massager (₹)', price_premium: 'Prepaid price, premium massager (₹)',
 };
 
+/** Free gifts for influencers: not a sale, so they stay out of money, profit and the missing-amount list. */
+export const isInfluencerOrder = (o: { notes?: string }) => /INF:/.test(o.notes || '');
+
 const num = (v: unknown) => (v === null || v === undefined || v === '' ? 0 : Number(v) || 0);
 export const adsError = (e: any): string => {
   const m = String(e?.message || e || '');
@@ -76,6 +79,7 @@ export const AdsService = {
       (data || []).forEach((r: any) => {
         if (r.status === 'Cancelled') return;
         const rem: string = r.remarks || '';
+        if (/INF:/.test(rem)) return;
         if (/ADV:\d+/.test(rem)) return;
         const qty = Math.max(1, parseInt(rem.match(/QTY:(\d+)/)?.[1] || '1', 10) || 1);
         const cod = num(r.cod_amount);
@@ -97,7 +101,7 @@ export const AdsService = {
       const { data, error } = await db.from('orders').select('id, inventory_id, date, customer_name, mobile, payment_type, cod_amount, remarks, product_name, status').order('id').range(from, from + 999);
       if (error) throw error;
       (data || []).forEach((r: any) => {
-        if (r.status === 'Cancelled' || /ADV:\d+/.test(r.remarks || '')) return;
+        if (r.status === 'Cancelled' || /ADV:\d+|INF:/.test(r.remarks || '')) return;
         const cod = num(r.cod_amount);
         const kind = r.payment_type === 'COD' ? 'COD, no advance saved' : cod === 0 ? 'Prepaid, no amount saved' : null;
         if (!kind) return;
@@ -168,6 +172,7 @@ export const buildStats = (orders: Order[], spend: Map<string, number>, s: Setti
   const m = new Map<string, DayStat>();
   const get = (k: string) => { let r = m.get(k); if (!r) { r = empty(k); m.set(k, r); } return r; };
   orders.forEach((o) => {
+    if (isInfluencerOrder(o)) return;
     const day = (o.date || o.createdAt || '').slice(0, 10);
     if (!day) return;
     const r = get(keyOf(day));

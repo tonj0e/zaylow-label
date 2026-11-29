@@ -15,7 +15,11 @@ interface OrderEntryModalProps {
   onClose: () => void;
   onSave: (order: Order) => Promise<void>;
   settings: CompanySettings;
+  /** Free gift for an influencer: fills the customer, sends it as Prepaid with no amount, and tags the order. */
+  influencer?: InfluencerPreset | null;
 }
+
+export interface InfluencerPreset { id: string; name: string; phone: string; addressLine: string; city: string; district: string; state: string; pinCode: string }
 
 interface StockRow { id: string; product_name: string; sku?: string; available?: number }
 
@@ -54,7 +58,7 @@ const Section: React.FC<{ title: string; note?: string; children: React.ReactNod
   </section>
 );
 
-export const OrderEntryModal: React.FC<OrderEntryModalProps> = ({ isOpen, onClose, onSave, settings }) => {
+export const OrderEntryModal: React.FC<OrderEntryModalProps> = ({ isOpen, onClose, onSave, settings, influencer }) => {
   const [orderId, setOrderId] = useState(generateNewOrderId());
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
@@ -130,6 +134,11 @@ export const OrderEntryModal: React.FC<OrderEntryModalProps> = ({ isOpen, onClos
     setProductName(''); setSku(''); setQuantity('1'); setWeightKg('0.5');
     setCourier(settings.defaultCourier || 'India Post'); setPaymentType(settings.defaultPaymentType || 'COD');
     setCodAmount(''); setAdvancePaid('100'); setPaidTouched(false); setWarrantyType('0'); setCustomWarrantyDays('');
+    if (influencer) {
+      setCustomerName(influencer.name); setPhone(influencer.phone); setAddressLine(influencer.addressLine); setCity(influencer.city);
+      setDistrict(influencer.district); setState(influencer.state); setPinCode(influencer.pinCode);
+      setPaymentType('Prepaid'); setAdvancePaid('0'); setPaidTouched(true);
+    }
     setErrors({}); setSaveError(''); setIsScannerOpen(false); setPendingOrder(null);
     // the paste box and its notes start empty too, and a late answer for the old order is ignored
     pasteTicket.current += 1; setPasteText(''); setPasteNote(null); setDistrictHints([]);
@@ -160,13 +169,14 @@ export const OrderEntryModal: React.FC<OrderEntryModalProps> = ({ isOpen, onClos
     courier,
     paymentType,
     codAmount: cod,
-    advancePaid: advance,
+    advancePaid: influencer ? 0 : advance,
+    ...(influencer ? { notes: `INFLUENCER INF:${influencer.id}` } : {}),
     status: 'Pending',
     createdAt: new Date().toISOString(),
     date: new Date().toISOString(),
     ...(warrantyDays > 0 ? { warrantyStart: new Date().toISOString(), warrantyEnd: new Date(Date.now() + warrantyDays * 86400000).toISOString() } : {}),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [orderId, customerName, phone, addressLine, landmark, city, district, state, pinCode, productName, sku, qty, weightKg, courier, paymentType, cod, advance, warrantyDays]);
+  }), [influencer, orderId, customerName, phone, addressLine, landmark, city, district, state, pinCode, productName, sku, qty, weightKg, courier, paymentType, cod, advance, warrantyDays]);
 
   if (!isOpen) return null;
 
@@ -186,7 +196,7 @@ export const OrderEntryModal: React.FC<OrderEntryModalProps> = ({ isOpen, onClos
     else if (available !== null && available <= 0) e.productName = 'This product is out of stock. Add units in Cartons first.';
     if (available !== null && available > 0 && qty > available) e.quantity = `Only ${available} in stock.`;
     if (paymentType === 'COD' && codAmount !== '' && cod < 0) e.codAmount = 'Amount cannot be negative.';
-    if (paymentType === 'Prepaid' && advance <= 0) e.advance = unitPrice > 0 ? 'Enter the amount the customer paid.' : 'No prepaid price is set for this product. Type the amount paid, or set the price in Products.';
+    if (!influencer && paymentType === 'Prepaid' && advance <= 0) e.advance = unitPrice > 0 ? 'Enter the amount the customer paid.' : 'No prepaid price is set for this product. Type the amount paid, or set the price in Products.';
     if (warrantyType === 'custom' && warrantyDays <= 0) e.warranty = 'Enter the number of days.';
     return e;
   };
@@ -258,6 +268,7 @@ export const OrderEntryModal: React.FC<OrderEntryModalProps> = ({ isOpen, onClos
 
         <div className="p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_21rem] gap-4 sm:gap-6 max-sm:flex-1 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:content-start">
           <form id="order-form" onSubmit={handleSubmit} noValidate className="space-y-4 min-w-0">
+            {influencer && <div className="k-card2 rounded-[24px] p-4 text-sm"><b>Free gift for {influencer.name}.</b> It goes out as Prepaid with no money taken. It is not counted in sales or profit; its cost is added to the influencer instead.</div>}
             <Section title="Customer">
               <div className="rounded-2xl p-3 space-y-2 k-card2">
                 <label htmlFor="oe-paste" className="k-label !mb-0">Paste the WhatsApp message</label>
@@ -326,15 +337,15 @@ export const OrderEntryModal: React.FC<OrderEntryModalProps> = ({ isOpen, onClos
             </Section>
 
             <Section title="Payment and warranty">
-              <div>
+              {!influencer && <div>
                 <p className="k-label">How is the customer paying?</p>
                 <Choice label="Payment mode" value={paymentType} onChange={(v) => setPaymentType(v as PaymentType)} options={[{ value: 'COD', label: 'Cash on delivery' }, { value: 'Prepaid', label: 'Prepaid' }]} />
-              </div>
+              </div>}
               <div className="grid sm:grid-cols-2 gap-4">
                 {paymentType === 'COD' && (
                   <Field id="oe-cod" label="COD to collect (₹)" error={errors.codAmount}><input id="oe-cod" inputMode="numeric" value={codAmount} onChange={(e) => setCodAmount(digits(e.target.value))} className="k-field font-mono font-semibold" placeholder="0" /></Field>
                 )}
-                <Field id="oe-advance" label={paymentType === 'COD' ? 'Advance already paid (₹)' : 'Amount paid (₹)'} error={errors.advance} hint={paymentType === 'Prepaid' && unitPrice > 0 && !paidTouched ? `₹${unitPrice.toLocaleString('en-IN')} each × ${qty} from the product's prepaid price` : paymentType === 'Prepaid' && productName && unitPrice === 0 ? 'No prepaid price set for this product yet.' : undefined}><input id="oe-advance" inputMode="numeric" value={advancePaid} onChange={(e) => { setPaidTouched(true); setAdvancePaid(digits(e.target.value)); setErrors((p) => ({ ...p, advance: '' })); }} className="k-field font-mono font-semibold" /></Field>
+                {!influencer && <Field id="oe-advance" label={paymentType === 'COD' ? 'Advance already paid (₹)' : 'Amount paid (₹)'} error={errors.advance} hint={paymentType === 'Prepaid' && unitPrice > 0 && !paidTouched ? `₹${unitPrice.toLocaleString('en-IN')} each × ${qty} from the product's prepaid price` : paymentType === 'Prepaid' && productName && unitPrice === 0 ? 'No prepaid price set for this product yet.' : undefined}><input id="oe-advance" inputMode="numeric" value={advancePaid} onChange={(e) => { setPaidTouched(true); setAdvancePaid(digits(e.target.value)); setErrors((p) => ({ ...p, advance: '' })); }} className="k-field font-mono font-semibold" /></Field>}
               </div>
               <div>
                 <p className="k-label">Warranty</p>

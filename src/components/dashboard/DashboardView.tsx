@@ -5,7 +5,7 @@ import { DataService } from '../../services/dataService';
 import { useCached } from '../../hooks/useCached';
 import { TrackingScannerModal } from '../orders/TrackingScannerModal';
 import { orderValue } from '../../utils/orderValue';
-import { AdsService, buildStats, orderValue as adsOrderValue, DEFAULT_SETTINGS, type Settings } from '../../services/adsService';
+import { AdsService, buildStats, isInfluencerOrder, orderValue as adsOrderValue, DEFAULT_SETTINGS, type Settings } from '../../services/adsService';
 import { PriceService } from '../../services/priceService';
 import {
   Printer,
@@ -256,6 +256,30 @@ const GoalRing: React.FC<{ done: number; goal: number; onGoal: (n: number) => vo
 const DONUT_COLORS = ['var(--lime)', 'var(--ink)', '#4f9bff', 'var(--warn)', '#a78bfa', 'var(--muted)'];
 
 /* ring chart: slices draw in once; numbers in the middle stay plain text */
+const MonthRing: React.FC<{ delivered: number; open: number; returned: number; total: number; size: number }> = ({ delivered, open, returned, total, size }) => {
+  const R = 46, C = 2 * Math.PI * R;
+  const live = Math.max(1, delivered + open + returned);
+  let off = 0;
+  const seg = [{ v: delivered, c: 'var(--lime)' }, { v: open, c: 'var(--warn)' }, { v: returned, c: '#ef4444' }];
+  return (
+    <div className="relative shrink-0" style={{ width: size, height: size }} role="img" aria-label={`${delivered} delivered, ${open} on the way, ${returned} returned`}>
+      <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90" aria-hidden>
+        <circle cx="60" cy="60" r={R} fill="none" strokeWidth="11" className="k-stroke-line" />
+        {seg.filter((x) => x.v > 0).map((x, i) => {
+          const len = Math.max(1, (x.v / live) * C - 2.5);
+          const el = <circle key={i} cx="60" cy="60" r={R} fill="none" strokeWidth="11" strokeLinecap="round" stroke={x.c} strokeDasharray={`${len} ${C}`} strokeDashoffset={-off} />;
+          off += (x.v / live) * C;
+          return el;
+        })}
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+        <p className="k-display font-bold leading-none tabular-nums" style={{ fontSize: size * 0.27 }}>{total}</p>
+        <p className="k-muted" style={{ fontSize: Math.max(10, size * 0.09) }}>orders</p>
+      </div>
+    </div>
+  );
+};
+
 const Donut: React.FC<{ parts: { label: string; value: number; color: string }[]; center: string; caption: string }> = ({ parts, center, caption }) => {
   const R = 52, C = 2 * Math.PI * R, GAP = 3;
   const total = parts.reduce((s, p) => s + p.value, 0);
@@ -314,7 +338,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const today = new Date();
     const keys = new Set<string>();
     for (let i = rOffset; i < rOffset + rLen; i++) keys.add(dayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - i)));
-    const list = orders.filter((o) => keys.has(dayKey(new Date(o.createdAt))));
+    const list = orders.filter((o) => !isInfluencerOrder(o) && keys.has(dayKey(new Date(o.createdAt))));
     const amt = (st: string[]) => list.filter((o) => st.includes(o.status)).reduce((n, o) => n + adsOrderValue(o, costCtx.s, costCtx.p), 0);
     const cnt = (st: string[]) => list.filter((o) => st.includes(o.status)).length;
     const live2 = list.filter((o) => o.status !== 'Cancelled');
@@ -327,6 +351,30 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       profit: st ? st.profitBeforeAds : 0,
     };
   }, [orders, rOffset, rLen, costCtx]);
+  const months = useMemo(() => {
+    const now = new Date();
+    const out: { key: string; label: string; days: number; daysDone: number; total: number; printed: number; delivered: number; returned: number; cancelled: number; open: number }[] = [];
+    for (let i = 0; i < 12; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const days = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      out.push({ key, label: d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }), days, daysDone: i === 0 ? now.getDate() : days, total: 0, printed: 0, delivered: 0, returned: 0, cancelled: 0, open: 0 });
+    }
+    const by = new Map(out.map((r) => [r.key, r]));
+    orders.forEach((o) => {
+      if (isInfluencerOrder(o)) return;
+      const dt = new Date(o.createdAt);
+      const r = by.get(`${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`);
+      if (!r) return;
+      r.total += 1;
+      if (o.status === 'Cancelled') { r.cancelled += 1; return; }
+      if (o.printedAt || ['Printed', 'Shipped', 'Delivered', 'Returned', 'Claims'].includes(o.status)) r.printed += 1;
+      if (o.status === 'Delivered') r.delivered += 1;
+      else if (o.status === 'Returned') r.returned += 1;
+      else r.open += 1;
+    });
+    return out;
+  }, [orders]);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -760,6 +808,45 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <div className="rounded-2xl k-card2 p-4 mt-3 flex items-center justify-between gap-3 flex-wrap">
                 <div><p className="text-sm k-muted">Profit on delivered and returned orders</p><p className="text-xs k-muted">Orders still on the way are not counted yet. Ads are not taken out.</p></div>
                 <p className={`k-display text-3xl font-bold ${period.profit < 0 ? 'k-bad' : 'k-lime-text'}`}>{inr(period.profit)}</p>
+              </div>
+            </section>
+            <section className="xl:col-span-3 min-w-0" aria-label="Month by month">
+              <div className="flex items-end justify-between gap-3 flex-wrap mb-3 px-1">
+                <div><h3 className="k-display text-2xl font-bold">Month by month</h3><p className="text-sm k-muted">Each ring is one calendar month of orders, counted on the day they were placed.</p></div>
+                <div className="flex items-center gap-4 text-xs k-muted">
+                  <span className="inline-flex items-center gap-1.5"><i className="w-2.5 h-2.5 rounded-full" style={{ background: 'var(--lime)' }} />Delivered</span>
+                  <span className="inline-flex items-center gap-1.5"><i className="w-2.5 h-2.5 rounded-full" style={{ background: 'var(--warn)' }} />On the way</span>
+                  <span className="inline-flex items-center gap-1.5"><i className="w-2.5 h-2.5 rounded-full bg-red-500" />Returned</span>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-3">
+                {months.filter((r, i) => i === 0 || r.total > 0).slice(0, 5).map((r, i) => {
+                  const live = Math.max(1, r.total - r.cancelled);
+                  const pace = Math.round((r.total / r.daysDone) * r.days);
+                  const prev = months[i + 1];
+                  const hero = i === 0;
+                  return (
+                    <div key={r.key} className={`k-card p-4 min-w-0 ${hero ? 'col-span-2 flex flex-col sm:flex-row sm:items-center gap-4' : 'flex flex-col items-center text-center'}`} style={hero ? { boxShadow: 'inset 0 0 0 2px color-mix(in srgb, var(--lime) 55%, transparent)' } : undefined}>
+                      <MonthRing delivered={r.delivered} open={r.open} returned={r.returned} total={r.total} size={hero ? 150 : 110} />
+                      <div className={`min-w-0 ${hero ? 'flex-1 w-full' : 'mt-3 w-full'}`}>
+                        <p className="k-display font-bold text-lg leading-tight">{r.label}</p>
+                        <p className="text-xs k-muted">{hero ? `${r.daysDone} of ${r.days} days so far` : `${r.days} days`} · {(r.total / r.daysDone).toFixed(1)} a day</p>
+                        {hero && (
+                          <div className="mt-2">
+                            <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'color-mix(in srgb, currentColor 10%, transparent)' }}><span className="block h-full rounded-full" style={{ width: `${(r.daysDone / r.days) * 100}%`, background: 'var(--lime)' }} /></div>
+                            <p className="text-xs mt-1.5">On pace for about <b>{pace}</b> orders{prev && prev.total > 0 ? ` (${pace >= prev.total ? '+' : '−'}${Math.abs(pace - prev.total)} vs ${prev.label.split(' ')[0]})` : ''}</p>
+                          </div>
+                        )}
+                        <dl className={`grid grid-cols-3 gap-2 mt-3 text-center ${hero ? '' : 'text-xs'}`}>
+                          <div><dd className="font-bold tabular-nums">{r.printed}</dd><dt className="text-xs k-muted">Printed</dt></div>
+                          <div><dd className="font-bold tabular-nums k-lime-text">{r.delivered}</dd><dt className="text-xs k-muted">Delivered</dt></div>
+                          <div><dd className={`font-bold tabular-nums ${r.returned ? 'k-bad' : ''}`}>{r.returned}</dd><dt className="text-xs k-muted">Returned</dt></div>
+                        </dl>
+                        <p className="text-xs k-muted mt-2">{Math.round((r.delivered / live) * 100)}% delivered{r.open ? ` · ${r.open} on the way` : ''}{r.cancelled ? ` · ${r.cancelled} cancelled` : ''}</p>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </section>
             <section className="k-card p-5 xl:col-span-3">
