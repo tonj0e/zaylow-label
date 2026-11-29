@@ -175,7 +175,7 @@ export const InfluencersView: React.FC<{ orders: Order[]; onCreateOrder: (p: Inf
               <div aria-hidden className="w-11 h-11 rounded-full grid place-items-center font-bold k-display shrink-0" style={{ background: 'color-mix(in srgb, var(--lime) 18%, transparent)', color: 'var(--lime)' }}>{p.name.trim().charAt(0).toUpperCase()}</div>
               <div className="min-w-0 flex-1">
                 <h3 className="k-display text-xl font-bold truncate">{p.name}</h3>
-                <p className="text-sm k-muted truncate">{[p.handle, p.platform].filter(Boolean).join(' on ')}{p.followers ? ` · ${p.followers.toLocaleString('en-IN')} followers` : ''}</p>
+                <p className="text-sm k-muted break-words">{[p.handle, p.platform].filter(Boolean).join(' on ')}{p.followers ? ` · ${p.followers.toLocaleString('en-IN')} followers` : ''}</p>
                 <p className="text-sm k-muted truncate">{[p.city, p.phone].filter(Boolean).join(' · ')}</p>
               </div>
               <div className="flex gap-1 shrink-0">
@@ -198,14 +198,14 @@ export const InfluencersView: React.FC<{ orders: Order[]; onCreateOrder: (p: Inf
                   const status = o ? o.status : g.status;
                   const track = o?.trackingNumber || g.tracking;
                   return (
-                    <li key={g.id} className="py-3 flex items-center gap-3">
-                      <div className="min-w-0 flex-1">
+                    <li key={g.id} className="py-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+                      <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
                         <p className="text-sm font-semibold break-words">{g.product}{g.qty > 1 ? ` × ${g.qty}` : ''}</p>
-                        <p className="text-xs k-muted truncate">{dmy(g.gift_date)}{g.order_id ? ` · ${g.order_id}` : ''}{track ? ` · ${track}` : ''}</p>
+                        <p className="text-xs k-muted break-words">{dmy(g.gift_date)}{g.order_id ? ` · ${g.order_id}` : ''}{track ? ` · ${track}` : ''}</p>
                       </div>
                       <span className="text-xs font-semibold rounded-full px-2.5 py-1 whitespace-nowrap" style={pill(status)}>{status}</span>
-                      <span className="text-sm tabular-nums w-16 text-right">{inr(g.cost + g.shipping)}</span>
-                      <span className="flex shrink-0">
+                      <span className="text-sm tabular-nums sm:w-16 sm:text-right">{inr(g.cost + g.shipping)}</span>
+                      <span className="flex shrink-0 ml-auto">
                         {g.post_link && <a href={g.post_link} target="_blank" rel="noreferrer" aria-label="Open post" className="k-btn k-btn-ghost w-8 h-8"><ExternalLink className="w-3.5 h-3.5" /></a>}
                         <button aria-label="Edit gift" onClick={() => setGiftForm({ person: p, gift: g })} className="k-btn k-btn-ghost w-8 h-8"><Pencil className="w-3.5 h-3.5" /></button>
                         <button aria-label="Delete gift" onClick={() => { if (window.confirm(`Delete this gift (${g.product}, ${dmy(g.gift_date)})?`)) void run(() => InfluencerService.removeGift(g.id)); }} className="k-btn k-btn-ghost w-8 h-8"><Trash2 className="w-3.5 h-3.5" /></button>

@@ -14,6 +14,7 @@ import {
   Zap,
   MapPin,
   PackageCheck,
+  Package,
   PackageX,
   IndianRupee,
   Layers,
@@ -349,6 +350,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       amountAll: live2.reduce((n, o) => n + adsOrderValue(o, costCtx.s, costCtx.p), 0),
       amountDelivered: amt(['Delivered']), amountReturned: amt(['Returned']), amountOpen: live2.filter((o) => o.status !== 'Delivered' && o.status !== 'Returned').reduce((n, o) => n + adsOrderValue(o, costCtx.s, costCtx.p), 0),
       profit: st ? st.profitBeforeAds : 0,
+      revenue: st ? st.revenue : 0,
+      costs: st ? st.costs : 0,
     };
   }, [orders, rOffset, rLen, costCtx]);
   const months = useMemo(() => {
@@ -375,6 +378,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     });
     return out;
   }, [orders]);
+  const profitPanel = (
+<div className="mt-3 md:mt-3 rounded-3xl p-4 sm:p-5" style={{ background: 'color-mix(in srgb, var(--lime) 11%, var(--card))', boxShadow: 'inset 0 0 0 1.5px color-mix(in srgb, var(--lime) 40%, transparent)' }}>
+                <p className="text-sm font-semibold">Profit so far</p>
+                <div className="mt-3 grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr_auto_1.2fr] items-center gap-2 sm:gap-4">
+                  <div><p className="text-xs k-muted">Delivered money</p><p className="k-display text-xl font-bold tabular-nums">{inr(period.revenue)}</p></div>
+                  <span aria-hidden className="k-display text-2xl k-muted hidden sm:block">−</span>
+                  <div><p className="text-xs k-muted">Product, packing, shipping</p><p className="k-display text-xl font-bold tabular-nums">{inr(period.costs)}</p></div>
+                  <span aria-hidden className="k-display text-2xl k-muted hidden sm:block">=</span>
+                  <div className="rounded-2xl px-4 py-2.5" style={{ background: period.profit < 0 ? 'color-mix(in srgb, #ef4444 14%, transparent)' : 'var(--lime)', color: period.profit < 0 ? '#b91c1c' : '#04210f' }}>
+                    <p className="text-xs opacity-75">Profit</p><p className="k-display text-2xl font-bold tabular-nums">{inr(period.profit)}</p>
+                  </div>
+                </div>
+                <p className="text-xs k-muted mt-3">Only delivered and returned orders count; the {period.open} on the way will add to it when they arrive. Ads are not taken out.</p>
+              </div>
+  );
   const [scannerOpen, setScannerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -786,29 +804,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         {tab === 'sales' && (
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-            <section className="k-card p-5 xl:col-span-3" aria-label="Period summary">
-              <div className="flex items-center justify-between gap-3 flex-wrap mb-4">
-                <div><h3 className="k-display text-2xl font-bold">Orders and money, {rangeText}</h3><p className="text-sm k-muted">Orders counted on the day they were placed. Profit is after product, packing and shipping, before ads.</p></div>
+            <section className="k-card p-4 sm:p-6 xl:col-span-3 min-w-0 max-md:order-[-2]" aria-label="Period summary">
+              <div className="flex items-center md:items-end justify-between gap-3 md:flex-wrap mb-3 md:mb-5">
+                <div className="min-w-0"><h3 className="k-display text-xl md:text-2xl font-bold">Orders and money<span className="max-md:hidden">, {rangeText}</span></h3><p className="text-sm k-muted max-md:hidden">Orders counted on the day they were placed.</p></div>
                 {rangeToggle}
               </div>
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 {[
-                  { label: 'Orders', value: String(period.total), sub: `${period.delivered} delivered · ${period.open} on the way · ${period.cancelled} cancelled`, cls: '' },
-                  { label: 'Returns', value: String(period.returned), sub: `${inr(period.amountReturned)} came back`, cls: period.returned ? 'k-bad' : '' },
-                  { label: 'Total amount', value: inr(period.amountAll), sub: 'All orders except cancelled', cls: '' },
-                  { label: 'Delivered amount', value: inr(period.amountDelivered), sub: `${inr(period.amountOpen)} still on the way`, cls: 'k-lime-text' },
+                  { label: 'Orders', value: String(period.total), sub: `${period.delivered} delivered · ${period.open} on the way${period.cancelled ? ` · ${period.cancelled} cancelled` : ''}`, icon: Package, tone: '' },
+                  { label: 'Returns', value: String(period.returned), sub: `${inr(period.amountReturned)} came back`, icon: Undo2, tone: period.returned ? 'bad' : '' },
+                  { label: 'Total amount', value: inr(period.amountAll), sub: 'All orders except cancelled', icon: IndianRupee, tone: '' },
+                  { label: 'Delivered amount', value: inr(period.amountDelivered), sub: `${inr(period.amountOpen)} still on the way`, icon: PackageCheck, tone: 'good' },
                 ].map((c) => (
-                  <div key={c.label} className="rounded-2xl k-card2 p-4">
-                    <p className="text-sm k-muted">{c.label}</p>
-                    <p className={`k-display text-3xl font-bold mt-1 ${c.cls}`}>{c.value}</p>
-                    <p className="text-xs k-muted mt-1">{c.sub}</p>
+                  <div key={c.label} className="rounded-3xl k-card2 p-3 md:p-5 flex flex-col min-w-0">
+                    <span className="w-9 h-9 rounded-xl grid place-items-center max-md:hidden" style={{ background: c.tone === 'bad' ? 'color-mix(in srgb, #ef4444 14%, transparent)' : 'color-mix(in srgb, var(--lime) 18%, transparent)', color: c.tone === 'bad' ? '#ef4444' : 'var(--lime)' }}><c.icon className="w-[18px] h-[18px]" /></span>
+                    <p className="text-sm k-muted md:mt-4">{c.label}</p>
+                    <p className={`k-display font-bold tabular-nums leading-tight mt-1 ${c.tone === 'bad' ? 'k-bad' : c.tone === 'good' ? 'k-lime-text' : ''}`} style={{ fontSize: 'clamp(1.4rem, 3.4vw, 2.1rem)' }}>{c.value}</p>
+                    <p className="text-xs k-muted mt-auto pt-1 md:pt-2">{c.sub}</p>
                   </div>
                 ))}
               </div>
-              <div className="rounded-2xl k-card2 p-4 mt-3 flex items-center justify-between gap-3 flex-wrap">
-                <div><p className="text-sm k-muted">Profit on delivered and returned orders</p><p className="text-xs k-muted">Orders still on the way are not counted yet. Ads are not taken out.</p></div>
-                <p className={`k-display text-3xl font-bold ${period.profit < 0 ? 'k-bad' : 'k-lime-text'}`}>{inr(period.profit)}</p>
-              </div>
+              <div className="max-md:hidden">{profitPanel}</div>
             </section>
             <section className="xl:col-span-3 min-w-0" aria-label="Month by month">
               <div className="flex items-end justify-between gap-3 flex-wrap mb-3 px-1">
@@ -837,10 +853,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             <p className="text-xs mt-1.5">On pace for about <b>{pace}</b> orders{prev && prev.total > 0 ? ` (${pace >= prev.total ? '+' : '−'}${Math.abs(pace - prev.total)} vs ${prev.label.split(' ')[0]})` : ''}</p>
                           </div>
                         )}
-                        <dl className={`grid grid-cols-3 gap-2 mt-3 text-center ${hero ? '' : 'text-xs'}`}>
-                          <div><dd className="font-bold tabular-nums">{r.printed}</dd><dt className="text-xs k-muted">Printed</dt></div>
-                          <div><dd className="font-bold tabular-nums k-lime-text">{r.delivered}</dd><dt className="text-xs k-muted">Delivered</dt></div>
-                          <div><dd className={`font-bold tabular-nums ${r.returned ? 'k-bad' : ''}`}>{r.returned}</dd><dt className="text-xs k-muted">Returned</dt></div>
+                        <dl className={hero ? 'grid grid-cols-3 gap-2 mt-3 text-center' : 'mt-3 space-y-1 text-sm'}>
+                          {[{ k: 'Printed', v: r.printed, c: '' }, { k: 'Delivered', v: r.delivered, c: 'k-lime-text' }, { k: 'Returned', v: r.returned, c: r.returned ? 'k-bad' : '' }].map((x) => (
+                            <div key={x.k} className={hero ? '' : 'flex items-baseline justify-between gap-2'}>
+                              <dd className={`font-bold tabular-nums ${x.c} ${hero ? '' : 'order-2'}`}>{x.v}</dd><dt className="text-xs k-muted">{x.k}</dt>
+                            </div>
+                          ))}
                         </dl>
                         <p className="text-xs k-muted mt-2">{Math.round((r.delivered / live) * 100)}% delivered{r.open ? ` · ${r.open} on the way` : ''}{r.cancelled ? ` · ${r.cancelled} cancelled` : ''}</p>
                       </div>
@@ -849,25 +867,70 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 })}
               </div>
             </section>
-            <section className="k-card p-5 xl:col-span-3">
-              <h3 className="k-display text-2xl font-bold mb-1">Where your COD money is</h3>
-              <p className="text-sm k-muted mb-4">Cash-on-delivery amounts only. On the road is all-time; the rest are orders from {rangeText}.</p>
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                {[
-                  { label: 'Waiting to ship', value: m.waiting, icon: Hourglass, cls: '' },
-                  { label: 'On the road', value: m.onTheRoad, icon: Truck, cls: '' },
-                  { label: 'Delivered, collectable', value: m.collected, icon: PackageCheck, cls: 'k-lime-text' },
-                  { label: 'Lost to returns', value: m.lost, icon: Undo2, cls: 'k-bad' },
-                ].map((c) => (
-                  <div key={c.label} className="rounded-2xl k-card2 p-4">
-                    <div className="flex items-center gap-2 text-sm k-muted"><c.icon className="w-4 h-4" /> {c.label}</div>
-                    <p className={`k-display text-3xl font-bold mt-2 ${c.cls}`}><Count value={c.value} money /></p>
-                  </div>
-                ))}
+            <section className="k-card p-5 sm:p-6 xl:col-span-3 min-w-0 grid grid-cols-1 lg:grid-cols-5 gap-6" aria-label="COD money">
+              <div className="lg:col-span-2 min-w-0 flex flex-col justify-center">
+                <h3 className="k-display text-2xl font-bold">Where your COD money is</h3>
+                <p className="text-sm k-muted mt-1">Cash-on-delivery only. On the road is all-time; the rest are orders from {rangeText}.</p>
+                <p className="text-sm k-muted mt-5">Coming to you</p>
+                <p className="k-display font-bold tabular-nums leading-none" style={{ fontSize: 'clamp(2.4rem, 6vw, 3.4rem)' }}><Count value={m.waiting + m.onTheRoad + m.collected} money /></p>
+              </div>
+              <div className="lg:col-span-3 min-w-0 rounded-3xl k-card2 p-4 sm:p-5">
+                {(() => {
+                  const all = Math.max(1, m.waiting + m.onTheRoad + m.collected);
+                  const rows = [
+                    { label: 'Waiting to ship', value: m.waiting, icon: Hourglass, cls: '' },
+                    { label: 'On the road', value: m.onTheRoad, icon: Truck, cls: '' },
+                    { label: 'Delivered, collectable', value: m.collected, icon: PackageCheck, cls: 'k-lime-text' },
+                  ];
+                  return (
+                    <ul className="space-y-3.5">
+                      {rows.map((x) => (
+                        <li key={x.label} className="flex items-end gap-2 min-w-0">
+                          <span className="flex items-center gap-2 text-sm shrink-0"><x.icon className="w-4 h-4 k-muted" />{x.label}</span>
+                          <span aria-hidden className="flex-1 border-b border-dotted mb-1.5 min-w-4" style={{ borderColor: 'color-mix(in srgb, currentColor 30%, transparent)' }} />
+                          <span className="text-xs k-muted mb-0.5">{Math.round((x.value / all) * 100)}%</span>
+                          <span className={`k-display text-xl font-bold tabular-nums ${x.cls}`}>{inr(x.value)}</span>
+                        </li>
+                      ))}
+                      <li className="pt-3.5 border-t k-rule flex items-end gap-2 min-w-0">
+                        <span className="flex items-center gap-2 text-sm shrink-0 k-bad"><Undo2 className="w-4 h-4" />Lost to returns</span>
+                        <span aria-hidden className="flex-1 border-b border-dotted mb-1.5 min-w-4" style={{ borderColor: 'color-mix(in srgb, #ef4444 40%, transparent)' }} />
+                        <span className="k-display text-xl font-bold tabular-nums k-bad">{inr(m.lost)}</span>
+                      </li>
+                    </ul>
+                  );
+                })()}
               </div>
             </section>
 
-            <section className="k-card p-5 xl:col-span-2">
+            <section className="md:hidden min-w-0 k-card p-5 overflow-hidden" aria-label="Profit so far, phone">
+              {(() => {
+                const rev = Math.max(1, period.revenue);
+                const margin = Math.round((period.profit / rev) * 100);
+                const costPct = Math.min(100, Math.max(0, (period.costs / rev) * 100));
+                const loss = period.profit < 0;
+                return (
+                  <>
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="k-display text-lg font-bold">Profit so far</p>
+                      <span className="text-xs font-bold rounded-full px-3 py-1" style={{ background: loss ? 'color-mix(in srgb, #ef4444 14%, transparent)' : 'color-mix(in srgb, var(--lime) 20%, transparent)', color: loss ? '#b91c1c' : 'var(--lime)' }}>{margin}% margin</span>
+                    </div>
+                    <p className={`k-display font-bold tabular-nums leading-none mt-4 ${loss ? 'k-bad' : 'k-lime-text'}`} style={{ fontSize: '3.1rem' }}>{inr(period.profit)}</p>
+                    <p className="text-xs k-muted mt-2">kept from {inr(period.revenue)} delivered</p>
+                    <div className="flex h-3 rounded-full overflow-hidden mt-5" role="img" aria-label={`Costs ${inr(period.costs)}, profit ${inr(period.profit)}`}>
+                      <span style={{ width: `${costPct}%`, background: 'color-mix(in srgb, currentColor 22%, transparent)' }} />
+                      <span className="flex-1" style={{ background: loss ? '#ef4444' : 'var(--lime)' }} />
+                    </div>
+                    <div className="flex justify-between text-xs mt-2">
+                      <span className="k-muted">Product, packing, shipping <b className="tabular-nums" style={{ color: 'inherit' }}>{inr(period.costs)}</b></span>
+                    </div>
+                    <p className="text-xs k-muted mt-4">Only delivered and returned orders count; {period.open} on the way will add to it. Ads are not taken out.</p>
+                  </>
+                );
+              })()}
+            </section>
+
+            <section className="k-card p-5 xl:col-span-2 max-md:order-[-1]">
               <div className="flex items-start justify-between gap-3 flex-wrap mb-2">
                 <div>
                   <h3 className="k-display text-2xl font-bold">Sales per day</h3>

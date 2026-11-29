@@ -30,9 +30,9 @@ const Sheet: React.FC<{ title: string; onClose: () => void; children: React.Reac
 );
 
 const Stat: React.FC<{ label: string; value: string; sub?: string; tone?: 'good' | 'bad' }> = ({ label, value, sub, tone }) => (
-  <div className="k-card p-4">
+  <div className="k-card p-3 sm:p-4">
     <p className="text-sm k-muted">{label}</p>
-    <p className={`text-2xl font-bold tabular-nums mt-1 ${tone === 'bad' ? 'k-bad' : tone === 'good' ? 'k-good' : ''}`}>{value}</p>
+    <p className={`text-xl sm:text-2xl font-bold tabular-nums mt-1 ${tone === 'bad' ? 'k-bad' : tone === 'good' ? 'k-good' : ''}`}>{value}</p>
     {sub && <p className="text-xs k-muted mt-1">{sub}</p>}
   </div>
 );
