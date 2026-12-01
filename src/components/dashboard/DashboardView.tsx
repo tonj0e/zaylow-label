@@ -316,7 +316,7 @@ const Donut: React.FC<{ parts: { label: string; value: number; color: string }[]
 const Skeleton: React.FC<{ className?: string }> = ({ className = '' }) => <div className={`rounded-lg k-skel animate-pulse ${className}`} />;
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
-  orders,
+  orders: rawOrders,
   settings,
   onNavigateToOrders,
   onNavigateToGenerator,
@@ -325,6 +325,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onUpdateStatus,
   onUpdateTracking,
 }) => {
+  // Free gifts for influencers are not sales: keep them out of every count and sum on this page.
+  const orders = useMemo(() => rawOrders.filter((o) => !isInfluencerOrder(o)), [rawOrders]);
   const [tab, setTab] = useState<Tab>('overview');
   const [range, setRange] = useState<Range>('30');
   const [customDays, setCustomDays] = useState(18);
@@ -566,17 +568,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     { n: outOfStock, text: 'products out of stock', icon: PackageX },
   ].filter((p) => p.n > 0);
 
-  const recent = orders.slice(0, 6);
+  const recent = rawOrders.slice(0, 6);
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
   const results = useMemo(() => {
     const q = norm(query);
-    if (!q) return orders.slice(0, 6);
-    return orders
+    if (!q) return rawOrders.slice(0, 6);
+    return rawOrders
       .filter((o) => [o.id, o.customer.name, o.customer.phone, o.customer.city, o.trackingNumber || ''].some((f) => norm(f).includes(q)))
       .slice(0, 8);
-  }, [orders, query]);
+  }, [rawOrders, query]);
 
   const tabs: { id: Tab; label: string }[] = [
     { id: 'overview', label: 'Overview' },
@@ -1134,7 +1136,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <TrackingScannerModal
           isOpen={scannerOpen}
           onClose={() => setScannerOpen(false)}
-          orders={orders}
+          orders={rawOrders}
           onUpdateStatus={onUpdateStatus}
           onUpdateTracking={onUpdateTracking}
         />

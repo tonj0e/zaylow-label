@@ -6,6 +6,7 @@ import { useCached } from '../../hooks/useCached';
 import { DataService } from '../../services/dataService';
 import { STATUS_DOT, STATUS_ORDER } from '../orders/orderUi';
 import { canonicalProduct } from '../../utils/productNames';
+import { isInfluencerOrder } from '../../services/adsService';
 
 interface ReportsViewProps {
   /** Orders the app already holds in memory: the report never downloads them again. */
@@ -72,7 +73,9 @@ const statusPill = (s: string): React.CSSProperties =>
   : s === 'Pending' || s === 'Claims' ? { background: 'color-mix(in srgb, var(--warn) 17%, transparent)', color: 'var(--warn)' }
   : { background: 'var(--card2)', color: 'var(--ink)' };
 
-const ReportsView = ({ orders: allOrders = [], loading, onOpenOrders }: ReportsViewProps) => {
+const ReportsView = ({ orders: everyOrder = [], loading, onOpenOrders }: ReportsViewProps) => {
+  // free gifts for influencers are not sales
+  const allOrders = useMemo(() => everyOrder.filter((o) => !isInfluencerOrder(o)), [everyOrder]);
   const [preset, setPreset] = useState<Preset>('30');
   const [custom, setCustom] = useState(() => rangeFor('30', { start: '', end: '' }));
   const [page, setPage] = useState(1);
