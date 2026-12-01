@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { X, FileSpreadsheet, Loader2, Check, AlertTriangle } from 'lucide-react';
 import type { Order } from '../../types';
 import { BulkImporterService } from '../../services/bulkImporter';
-import { COD_BILLS_KEY, readCodBills } from '../../utils/codBillsStore';
+import { saveCodBills } from '../../utils/codBillsStore';
 import type { CodBill } from '../../utils/codBillsStore';
 
 const num = (v: unknown) => { const n = parseFloat(String(v ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) ? n : 0; };
@@ -20,7 +20,7 @@ interface Article { awb: string; date: string; cod: number; invoice: string }
 /** "02-11-2026" or "2 Nov 2026" to 2026-11-02. */
 const isoDay = (v: unknown): string => {
   const t = String(v ?? '').trim();
-  const dmy = t.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  const dmy = t.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?:\s.*)?$/);
   if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
   const d = new Date(t);
   return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -87,8 +87,10 @@ export const CodBillsModal: React.FC<Props> = ({ orders, onApplyDelivered, onClo
   // Parcels listed in the bills: match each tracking number to an order here.
   const byAwb = new Map(orders.filter((o) => o.trackingNumber).map((o) => [String(o.trackingNumber).trim().toUpperCase(), o]));
   const matched = articles.map((a) => ({ a, o: byAwb.get(a.awb) })).filter((x): x is { a: Article; o: Order } => !!x.o);
-  const toFix = matched.filter(({ a, o }) => a.date && (o.status !== 'Delivered' || o.deliveredAt !== a.date));
-  const statusChange = matched.filter(({ o }) => o.status !== 'Delivered').length;
+  // Cancelled, Returned and Claims orders are never changed by an import: they are listed for you to check instead
+  const held = matched.filter(({ o }) => ['Cancelled', 'Returned', 'Claims'].includes(o.status));
+  const toFix = matched.filter(({ a, o }) => a.date && !['Cancelled', 'Returned', 'Claims'].includes(o.status) && (o.status !== 'Delivered' || o.deliveredAt !== a.date));
+  const statusChange = toFix.filter(({ o }) => o.status !== 'Delivered').length;
   const missing = articles.length - matched.length;
   const lost = articles.filter((a) => !byAwb.has(a.awb));
   const differ = matched.filter(({ a, o }) => a.cod > 0 && Math.round(o.codAmount) !== Math.round(a.cod));
@@ -101,10 +103,8 @@ export const CodBillsModal: React.FC<Props> = ({ orders, onApplyDelivered, onClo
       setReading(false);
       if (res.failed.length) { setError(`${res.failed.length} parcels could not be updated. Try again.`); return; }
     }
-    const existing = readCodBills();
-    const merged = new Map<string, CodBill>((existing?.bills || []).map((b) => [b.id, b]));
-    bills.forEach((b) => merged.set(b.id, b)); // the newer file wins for the same invoice
-    try { localStorage.setItem(COD_BILLS_KEY, JSON.stringify({ importedAt: new Date().toISOString(), bills: [...merged.values()] })); } catch { /* storage unavailable */ }
+    const where = bills.length ? await saveCodBills(bills) : 'shared';
+    if (where === 'browser') window.alert('The bills were saved in this browser only, because the cod_bills table is not in Supabase yet. Run the new SQL file (supabase/migrations/20261201000000_cod_bills.sql.txt) once so every device shows the same numbers.');
     onSaved();
     onClose();
   };
@@ -146,6 +146,7 @@ export const CodBillsModal: React.FC<Props> = ({ orders, onApplyDelivered, onClo
                 <div className="k-card p-4 text-sm space-y-1">
                   <p className="font-semibold">{articles.length} parcels listed in the bills</p>
                   <p className="k-muted">{matched.length} found in your orders · {statusChange} still show "on the way" and will become Delivered on the day India Post delivered them{missing > 0 ? ` · ${missing} not found here (no order with that tracking number)` : ''}.</p>
+                  {held.length > 0 && <p className="k-muted">{held.length} parcels are Cancelled, Returned or in Claims here, so they are left as they are: {held.map(({ a, o }) => `${a.awb} (${o.status})`).join(', ')}.</p>}
                   {differ.length > 0 && <p className="k-muted">{differ.length} parcels have a different COD amount in your orders than India Post collected.</p>}
                   {lost.length > 0 && <details><summary className="cursor-pointer k-muted">Show the {lost.length} not found</summary><p className="text-xs mt-1 break-words">{lost.map((a) => `${a.awb} (₹${a.cod})`).join(', ')}</p></details>}
                 </div>

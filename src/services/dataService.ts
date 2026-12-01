@@ -307,7 +307,7 @@ export class DataService {
 
          // remember the day it was delivered, so "delivered today" can be counted
          if (existingOrder && !/DLV:\d{4}-\d{2}-\d{2}/.test(existingOrder.remarks || '')) {
-           updatePayload.remarks = `${existingOrder.remarks || ''} | DLV:${new Date().toISOString().slice(0, 10)}`.trim();
+           updatePayload.remarks = `${existingOrder.remarks || ''} | DLV:${(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })()}`.trim();
          }
          
          if (existingOrder && existingOrder.warranty_start && existingOrder.warranty_end) {

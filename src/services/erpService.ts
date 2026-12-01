@@ -103,6 +103,6 @@ export const ErpService = {
   },
 
   /** Today's orders that are new, or whose status changed since they were last sent. */
-  pendingToday: (orders: Order[]) => { const sent = loadSent(); const today = localDay(new Date()); return orders.filter((o) => localDay(o.createdAt) === today && sent[o.id] !== o.status); },
+  pendingToday: (orders: Order[]) => { const sent = loadSent(); const today = localDay(new Date()); return orders.filter((o) => !/INF:/.test(o.notes || '') && localDay(o.createdAt) === today && sent[o.id] !== o.status); },
   sentCount: (orders: Order[]) => { const sent = loadSent(); return orders.filter((o) => sent[o.id] !== undefined).length; },
 };

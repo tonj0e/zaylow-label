@@ -200,7 +200,7 @@ export const InfluencersView: React.FC<{ orders: Order[]; onCreateOrder: (p: Inf
               <ul className="mt-3 divide-y k-rule">
                 {mine.map((g) => {
                   const o = g.order_id ? orderById.get(g.order_id) : undefined;
-                  const status = o ? o.status : g.status;
+                  const status = g.status === 'Posted' ? 'Posted' : o ? o.status : g.status;
                   const track = o?.trackingNumber || g.tracking;
                   return (
                     <li key={g.id} className="py-3 flex flex-wrap items-center gap-x-3 gap-y-2">

@@ -10,7 +10,7 @@ import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { DashboardView } from './components/dashboard/DashboardView';
 import { OrdersView } from './components/orders/OrdersView';
-import { OrderEntryModal, type InfluencerPreset } from './components/orders/OrderEntryModal';
+import { OrderEntryModal, type InfluencerPreset, type RebookPreset } from './components/orders/OrderEntryModal';
 import { InfluencerService } from './services/influencerService';
 import { AdsService } from './services/adsService';
 import { ThermalLabel } from './components/label/ThermalLabel';
@@ -145,6 +145,11 @@ export function App() {
   });
   const [isOrderModalOpen, setIsOrderModalOpen] = useState<boolean>(false);
   const [influencerPreset, setInfluencerPreset] = useState<InfluencerPreset | null>(null);
+  const [rebookPreset, setRebookPreset] = useState<RebookPreset | null>(null);
+  const handleSendAgain = (o: Order) => {
+    setRebookPreset({ fromId: o.id, name: o.customer.name, phone: o.customer.phone, addressLine: o.customer.addressLine, landmark: o.customer.landmark || '', city: o.customer.city, district: o.customer.district || '', state: o.customer.state || '', pinCode: o.customer.pinCode, productName: o.item.productName, qty: o.item.quantity });
+    setIsOrderModalOpen(true);
+  };
   const [selectedOrderForLabel, setSelectedOrderForLabel] = useState<Order | null>(null);
   const [selectedOrderForWarrantyCard, setSelectedOrderForWarrantyCard] = useState<Order | null>(null);
   const [bulkPrintOrders, setBulkPrintOrders] = useState<Order[]>([]);
@@ -251,9 +256,7 @@ export function App() {
 
             // Mark as printed
             if (settings.autoMarkPrintedOnPrint) {
-               for (const order of bulkPrintOrders) {
-                   await DataService.updateOrderStatus(order.id, 'Printed');
-               }
+               await DataService.markPrinted(bulkPrintOrders.map((o) => o.id)); // only orders still waiting for a label
                setOrders(await DataService.getOrders());
             }
 
@@ -295,7 +298,7 @@ export function App() {
         try {
           const st = await AdsService.settings();
           const qty = newOrder.item.quantity;
-          await InfluencerService.saveGift({ influencer_id: inf[1], gift_date: new Date().toISOString().slice(0, 10), product: newOrder.item.productName, qty, cost: Math.round((st.product_cost * qty + st.box + st.label + st.bag) * 100) / 100, order_id: newOrder.id, status: 'Sent' });
+          await InfluencerService.saveGift({ influencer_id: inf[1], gift_date: (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })(), product: newOrder.item.productName, qty, cost: Math.round((st.product_cost * qty + st.box + st.label + st.bag) * 100) / 100, order_id: newOrder.id, status: 'Sent' });
         } catch (e) { console.error('Could not record the influencer gift', e); }
       }
       setInfluencerPreset(null);
@@ -315,7 +318,7 @@ export function App() {
       const tg = loadTelegramConfig();
       if (tg.botToken && tg.chatId) {
         const order = updatedOrders.find(o => o.id === id);
-        if (order) {
+        if (order && !/INF:/.test(order.notes || '')) {
           if (status === 'Delivered') {
             sendTelegramMessage(tg.botToken, tg.chatId,
               TelegramMessages.orderDelivered(order, new Date().toISOString()));
@@ -363,7 +366,7 @@ export function App() {
       const tg = loadTelegramConfig();
       if (tg.botToken && tg.chatId) {
         const order = updatedOrders.find(o => o.id === id);
-        if (order) {
+        if (order && !/INF:/.test(order.notes || '')) {
           sendTelegramMessage(tg.botToken, tg.chatId,
             TelegramMessages.orderShipped(order, trackingNumber));
         }
@@ -540,6 +543,7 @@ export function App() {
               onUpdateTracking={handleUpdateTracking}
               onApplyTrackingBatch={handleApplyTrackingBatch}
               onApplyDelivered={handleApplyDelivered}
+              onSendAgain={handleSendAgain}
               onRefreshOrders={async () => { setOrders(await DataService.getOrders()); }}
             />
           )}
@@ -607,8 +611,9 @@ export function App() {
       {/* Order Creation Modal */}
       <OrderEntryModal
         isOpen={isOrderModalOpen}
-        onClose={() => { setIsOrderModalOpen(false); setInfluencerPreset(null); }}
+        onClose={() => { setIsOrderModalOpen(false); setInfluencerPreset(null); setRebookPreset(null); }}
         influencer={influencerPreset}
+        rebook={rebookPreset}
         onSave={handleSaveOrder}
         settings={settings}
       />

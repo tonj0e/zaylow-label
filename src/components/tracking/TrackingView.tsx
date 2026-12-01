@@ -1,9 +1,10 @@
-import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import type { Order, OrderStatus, CompanySettings } from '../../types';
 import { BookingImportModal } from './BookingImportModal';
 import { CodBillsModal } from './CodBillsModal';
 import { CodComingCard } from './CodComingCard';
-import { readCodBills } from '../../utils/codBillsStore';
+import { loadCodBills } from '../../utils/codBillsStore';
+import type { CodBillStore } from '../../utils/codBillsStore';
 import { DataService } from '../../services/dataService';
 import { FileSpreadsheet, Landmark, RefreshCw, IndianRupee, PackageCheck, Undo2, Hash, Search, MessageCircle, Check, ChevronLeft, ChevronRight, X, Settings2, Copy } from 'lucide-react';
 
@@ -12,6 +13,7 @@ interface TrackingViewProps {
   settings: CompanySettings;
   onUpdateStatus: (id: string, status: OrderStatus) => void;
   onUpdateTracking: (id: string, trackingNumber: string, shippingLabelUrl: string | null) => void;
+  onSendAgain: (order: Order) => void;
   onApplyDelivered: (items: { id: string; date: string }[], onProgress?: (done: number, total: number) => void) => Promise<{ saved: number; failed: string[] }>;
   onApplyTrackingBatch: (pairs: { id: string; awb: string; status: OrderStatus; next?: OrderStatus; setTracking?: boolean }[], onProgress?: (done: number, total: number) => void) => Promise<{ saved: number; failed: string[] }>;
   onRefreshOrders: () => Promise<void>;
@@ -55,7 +57,7 @@ const looksLikeArticle = (v: string) => /^[A-Z]{2}\d{9}[A-Z]{2}$/i.test(v.trim()
 
 const fmtDay = (v: string) => { const d = new Date(v); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }); };
 
-export const TrackingView: React.FC<TrackingViewProps> = ({ orders, settings, onUpdateStatus, onUpdateTracking, onApplyTrackingBatch, onApplyDelivered, onRefreshOrders }) => {
+export const TrackingView: React.FC<TrackingViewProps> = ({ orders, settings, onUpdateStatus, onUpdateTracking, onApplyTrackingBatch, onApplyDelivered, onSendAgain, onRefreshOrders }) => {
   const [tab, setTab] = useState<Tab>('needs');
   const [courier, setCourier] = useState<'India Post' | 'ALL'>('India Post');
   const [search, setSearch] = useState('');
@@ -68,7 +70,9 @@ export const TrackingView: React.FC<TrackingViewProps> = ({ orders, settings, on
   const [copied, setCopied] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [codModal, setCodModal] = useState(false);
-  const [codStore, setCodStore] = useState(() => readCodBills());
+  const [codStore, setCodStore] = useState<CodBillStore | null>(null);
+  const reloadCod = useCallback(() => { void loadCodBills().then((r) => setCodStore(r.store)); }, []);
+  useEffect(() => { reloadCod(); }, [reloadCod]);
   const [checking, setChecking] = useState(false);
   const [checkResult, setCheckResult] = useState<Awaited<ReturnType<typeof DataService.checkIndiaPostDelivery>> | null>(null);
 
@@ -203,6 +207,24 @@ export const TrackingView: React.FC<TrackingViewProps> = ({ orders, settings, on
             <button onClick={() => setEditingTemplate((v) => !v)} className="k-btn k-btn-ghost px-4 py-2.5 text-sm"><Settings2 className="w-4 h-4" /> WhatsApp message</button>
           </div>
         </header>
+
+        {(() => {
+          // Daily reminder: bills and old shipped parcels that nobody has checked
+          const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          const now = new Date();
+          const latest = (codStore?.bills || []).map((b) => new Date(b.date)).filter((d) => !Number.isNaN(d.getTime())).sort((a, b) => b.getTime() - a.getTime())[0];
+          const daysOld = latest ? Math.floor((new Date(day(now)).getTime() - new Date(day(latest)).getTime()) / 86400000) : null;
+          const billsLate = codStore !== null && daysOld !== null && daysOld >= 2 && now.getDay() !== 0;
+          const stale = groups.onway.filter((o) => Date.now() - new Date(o.createdAt).getTime() > 7 * 86400000).length;
+          if (!billsLate && stale === 0) return null;
+          return (
+            <div role="status" className="k-card px-5 py-4 text-sm space-y-1">
+              <p className="font-semibold">Today's checks</p>
+              {billsLate && <p>Your newest COD bill is {daysOld} days old. Import today's COD bills and the bill parcel lists: every parcel in them is marked Delivered.</p>}
+              {stale > 0 && <p>{stale} shipped parcels are more than 7 days old. Press "Check delivery now", or import the latest COD bills.</p>}
+            </div>
+          );
+        })()}
 
         {checkResult && (
           <div role="status" className="k-card px-5 py-4 flex items-start justify-between gap-4 k-rise" style={{ ['--i' as string]: 0 }}>
@@ -371,6 +393,7 @@ export const TrackingView: React.FC<TrackingViewProps> = ({ orders, settings, on
                           </button>
                         ) : <span className="text-xs k-muted">No tracking number</span>}
                         <WhatsAppButton order={o} />
+                        {tab === 'returned' && <button onClick={() => onSendAgain(o)} className="k-btn k-btn-lime px-3 h-9 text-xs">Send again</button>}
                         {tab === 'onway' && (
                           <>
                             <button onClick={() => onUpdateStatus(o.id, 'Delivered')} className="k-btn k-btn-soft px-3 h-9 text-xs">Delivered</button>
@@ -395,7 +418,7 @@ export const TrackingView: React.FC<TrackingViewProps> = ({ orders, settings, on
         </section>
       </div>
 
-      {codModal && <CodBillsModal orders={orders} onApplyDelivered={onApplyDelivered} onClose={() => setCodModal(false)} onSaved={() => setCodStore(readCodBills())} />}
+      {codModal && <CodBillsModal orders={orders} onApplyDelivered={onApplyDelivered} onClose={() => setCodModal(false)} onSaved={reloadCod} />}
       {importing && <BookingImportModal orders={orders} onClose={() => setImporting(false)} onApply={(pairs, progress) => onApplyTrackingBatch(pairs, progress)} />}
 
       {toast && (

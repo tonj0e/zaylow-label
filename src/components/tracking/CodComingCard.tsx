@@ -57,7 +57,10 @@ export const CodComingCard: React.FC<Props> = ({ orders, bills }) => {
       .map(([key, list]) => {
         const total = list.reduce((n, o) => n + o.codAmount, 0);
         const near = billList.filter((b) => !used.has(b.id) && b.key > key && b.key <= addDays(key, 4));
-        const billDay = near.map((b) => b.key).sort()[0];
+        // prefer the bill day whose amount equals this day's parcels; otherwise the earliest one
+        const nearDays = [...new Set(near.map((b) => b.key))].sort();
+        const sumOf = (d: string) => near.filter((b) => b.key === d).reduce((n, b) => n + b.amount, 0);
+        const billDay = nearDays.find((d) => Math.round(sumOf(d)) === Math.round(total)) ?? nearDays[0];
         const group = billDay ? near.filter((b) => b.key === billDay) : [];
         group.forEach((b) => used.add(b.id));
         const billTotal = group.reduce((n, b) => n + b.amount, 0);

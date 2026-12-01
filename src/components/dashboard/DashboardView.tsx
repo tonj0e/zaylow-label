@@ -347,10 +347,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const live2 = list.filter((o) => o.status !== 'Cancelled');
     const st = buildStats(list, new Map(), costCtx.s, () => 'all', costCtx.t, costCtx.p)[0];
     return {
-      total: list.length, cancelled: cnt(['Cancelled']), delivered: cnt(['Delivered']), returned: cnt(['Returned']),
-      open: list.length - cnt(['Cancelled', 'Delivered', 'Returned']),
+      total: list.length, cancelled: cnt(['Cancelled']), delivered: cnt(['Delivered', 'Claims']), returned: cnt(['Returned']),
+      open: list.length - cnt(['Cancelled', 'Delivered', 'Claims', 'Returned']),
+      onWay: cnt(['Shipped']),
+      waiting: cnt(['Pending', 'Processing', 'Label Generated', 'Printed']),
       amountAll: live2.reduce((n, o) => n + adsOrderValue(o, costCtx.s, costCtx.p), 0),
-      amountDelivered: amt(['Delivered']), amountReturned: amt(['Returned']), amountOpen: live2.filter((o) => o.status !== 'Delivered' && o.status !== 'Returned').reduce((n, o) => n + adsOrderValue(o, costCtx.s, costCtx.p), 0),
+      amountDelivered: amt(['Delivered', 'Claims']), amountReturned: amt(['Returned']), amountOpen: live2.filter((o) => o.status !== 'Delivered' && o.status !== 'Claims' && o.status !== 'Returned').reduce((n, o) => n + adsOrderValue(o, costCtx.s, costCtx.p), 0),
       profit: st ? st.profitBeforeAds : 0,
       revenue: st ? st.revenue : 0,
       costs: st ? st.costs : 0,
@@ -374,7 +376,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       r.total += 1;
       if (o.status === 'Cancelled') { r.cancelled += 1; return; }
       if (o.printedAt || ['Printed', 'Shipped', 'Delivered', 'Returned', 'Claims'].includes(o.status)) r.printed += 1;
-      if (o.status === 'Delivered') r.delivered += 1;
+      if (o.status === 'Delivered' || o.status === 'Claims') r.delivered += 1;
       else if (o.status === 'Returned') r.returned += 1;
       else r.open += 1;
     });
@@ -392,7 +394,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <p className="text-xs opacity-75">Profit</p><p className="k-display text-2xl font-bold tabular-nums">{inr(period.profit)}</p>
                   </div>
                 </div>
-                <p className="text-xs k-muted mt-3">Only delivered and returned orders count; the {period.open} on the way will add to it when they arrive. Ads are not taken out.</p>
+                <p className="text-xs k-muted mt-3">Only delivered and returned orders count; the {period.onWay} on the way{period.waiting ? ` and ${period.waiting} waiting to ship` : ''} will add to it when they are delivered. Ads are not taken out.</p>
               </div>
   );
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -531,7 +533,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       returnRows, speedRows, onTheRoad, waiting, collected, lost,
       stuckPrinted, longTransit, claimsReturns, demand,
     };
-  }, [orders, range]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [orders, range, rOffset, rLen]);
 
   const totalIn = (stock || []).reduce((s, r) => s + r.total_in, 0);
   const totalAvail = (stock || []).reduce((s, r) => s + r.available, 0);
@@ -813,10 +815,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 {[
-                  { label: 'Orders', value: String(period.total), sub: `${period.delivered} delivered · ${period.open} on the way${period.cancelled ? ` · ${period.cancelled} cancelled` : ''}`, icon: Package, tone: '' },
+                  { label: 'Orders', value: String(period.total), sub: `${period.delivered} delivered · ${period.onWay} on the way${period.waiting ? ` · ${period.waiting} waiting to ship` : ''}${period.cancelled ? ` · ${period.cancelled} cancelled` : ''}`, icon: Package, tone: '' },
                   { label: 'Returns', value: String(period.returned), sub: `${inr(period.amountReturned)} came back`, icon: Undo2, tone: period.returned ? 'bad' : '' },
                   { label: 'Total amount', value: inr(period.amountAll), sub: 'All orders except cancelled', icon: IndianRupee, tone: '' },
-                  { label: 'Delivered amount', value: inr(period.amountDelivered), sub: `${inr(period.amountOpen)} still on the way`, icon: PackageCheck, tone: 'good' },
+                  { label: 'Delivered amount', value: inr(period.amountDelivered), sub: `${inr(period.amountOpen)} not delivered yet`, icon: PackageCheck, tone: 'good' },
                 ].map((c) => (
                   <div key={c.label} className="rounded-3xl k-card2 p-3 md:p-5 flex flex-col min-w-0">
                     <span className="w-9 h-9 rounded-xl grid place-items-center max-md:hidden" style={{ background: c.tone === 'bad' ? 'color-mix(in srgb, #ef4444 14%, transparent)' : 'color-mix(in srgb, var(--lime) 18%, transparent)', color: c.tone === 'bad' ? '#ef4444' : 'var(--lime)' }}><c.icon className="w-[18px] h-[18px]" /></span>
@@ -926,7 +928,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <div className="flex justify-between text-xs mt-2">
                       <span className="k-muted">Product, packing, shipping <b className="tabular-nums" style={{ color: 'inherit' }}>{inr(period.costs)}</b></span>
                     </div>
-                    <p className="text-xs k-muted mt-4">Only delivered and returned orders count; {period.open} on the way will add to it. Ads are not taken out.</p>
+                    <p className="text-xs k-muted mt-4">Only delivered and returned orders count; {period.onWay} on the way{period.waiting ? ` and ${period.waiting} waiting to ship` : ''} will add to it. Ads are not taken out.</p>
                   </>
                 );
               })()}

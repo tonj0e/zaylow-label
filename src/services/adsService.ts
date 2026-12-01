@@ -173,15 +173,17 @@ export const buildStats = (orders: Order[], spend: Map<string, number>, s: Setti
   const get = (k: string) => { let r = m.get(k); if (!r) { r = empty(k); m.set(k, r); } return r; };
   orders.forEach((o) => {
     if (isInfluencerOrder(o)) return;
-    const day = (o.date || o.createdAt || '').slice(0, 10);
+    // the day in India (local time), the same day the dashboard uses; the stored date is UTC
+    const created = o.createdAt ? new Date(o.createdAt) : null;
+    const day = created && !Number.isNaN(created.getTime()) ? `${created.getFullYear()}-${String(created.getMonth() + 1).padStart(2, '0')}-${String(created.getDate()).padStart(2, '0')}` : (o.date || '').slice(0, 10);
     if (!day) return;
     const r = get(keyOf(day));
     const v = orderValue(o, s, prices);
     const qty = Math.max(1, num(o.item?.quantity) || 1);
     const ship = tariffs.get((o.trackingNumber || '').toUpperCase()) ?? s.shipping;
     r.orders += 1;
-    if (o.status === 'Delivered') {
-      const c = s.product_cost * qty + packingFor(v, s) + ship;
+    if (o.status === 'Delivered' || o.status === 'Claims') { // a claim is opened on a parcel that was already delivered
+      const c = (/REBOOK:/.test(o.notes || '') ? 0 : s.product_cost * qty) + packingFor(v, s) + ship; // a rebooked parcel reuses the returned unit
       r.delivered += 1; r.revenue += v; r.costs += c; r.profitBeforeAds += v - c;
     } else if (o.status === 'Returned') {
       const c = packingFor(v, s) + ship + s.return_shipping;

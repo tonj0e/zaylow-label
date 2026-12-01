@@ -37,8 +37,10 @@ export const InfluencerService = {
     if (error) throw error;
   },
   async saveGift(g: Partial<Gift> & { influencer_id: string; product: string }) {
-    const row = { influencer_id: g.influencer_id, gift_date: g.gift_date, product: g.product, qty: g.qty || 1, cost: g.cost || 0, shipping: g.shipping || 0, tracking: g.tracking || null, order_id: g.order_id || null, status: g.status || 'To send', post_link: g.post_link || null, note: g.note || null };
-    const { error } = g.id ? await db.from('influencer_gifts').update(row).eq('id', g.id) : await db.from('influencer_gifts').insert(row);
+    const row = { influencer_id: g.influencer_id, gift_date: g.gift_date, product: g.product, qty: g.qty || 1, cost: g.cost || 0, shipping: g.shipping || 0, tracking: g.tracking || null, status: g.status || 'To send', post_link: g.post_link || null, note: g.note || null };
+    // editing a gift must never cut its link to the order
+    const full = g.id && g.order_id === undefined ? row : { ...row, order_id: g.order_id || null };
+    const { error } = g.id ? await db.from('influencer_gifts').update(full).eq('id', g.id) : await db.from('influencer_gifts').insert(full);
     if (error) throw error;
   },
   async removeGift(id: string) {

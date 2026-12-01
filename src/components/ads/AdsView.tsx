@@ -5,7 +5,7 @@ import { BulkImporterService } from '../../services/bulkImporter';
 import { detectColumns, cleanArticle, looksLikeArticle } from '../../utils/bookingMatcher';
 import type { Order } from '../../types';
 import {
-  AdsService, adsError, buildStats, dailySpend, weekKey, monthKey, DEFAULT_SETTINGS, SETTING_LABEL,
+  AdsService, adsError, isInfluencerOrder, buildStats, dailySpend, weekKey, monthKey, DEFAULT_SETTINGS, SETTING_LABEL,
   type Fund, type BalanceRow, type Settings, type DayStat, type OrderGap,
 } from '../../services/adsService';
 
@@ -81,7 +81,7 @@ export const AdsView: React.FC<{ orders: Order[] }> = ({ orders }) => {
   const [busy, setBusy] = useState(false);
   const run = async (fn: () => Promise<void>) => { setBusy(true); setErr(''); try { await fn(); await load(); } catch (e) { setErr(adsError(e)); } finally { setBusy(false); } };
 
-  const withTracking = orders.filter((o) => o.trackingNumber && (o.status === 'Delivered' || o.status === 'Returned'));
+  const withTracking = orders.filter((o) => !isInfluencerOrder(o) && o.trackingNumber && (o.status === 'Delivered' || o.status === 'Returned'));
   const known = withTracking.filter((o) => tariffs.has((o.trackingNumber || '').toUpperCase())).length;
   const [gaps, setGaps] = useState<OrderGap[] | null>(null);
   const gapMonths = useMemo(() => {
@@ -150,7 +150,7 @@ export const AdsView: React.FC<{ orders: Order[] }> = ({ orders }) => {
         <Stat label={lastSpendDay ? `Spent on ${dmy(lastSpendDay)}` : 'Spent (last day)'} value={lastSpendDay ? inr(spend.get(lastSpendDay) || 0) : '—'} sub={lastDay ? `${lastDay.orders} orders · ${per(lastDay.spend, lastDay.orders)} each` : undefined} />
         <Stat label="Spent this month" value={monthStats ? inr(monthStats.spend) : '—'} sub={monthStats ? `${monthStats.orders} orders · ${per(monthStats.spend, monthStats.orders)} each` : undefined} />
         <Stat label="Funds added this month" value={inr(fundsMonth)} sub={`Today ${inr(fundsToday)}`} />
-        <Stat label="Real cost per delivered order" value={monthStats ? per(monthStats.spend, monthStats.delivered) : '—'} sub={monthStats ? `${monthStats.delivered} delivered · ${monthStats.returned} returned · ${monthStats.open} on the way` : undefined} />
+        <Stat label="Real cost per delivered order" value={monthStats ? per(monthStats.spend, monthStats.delivered) : '—'} sub={monthStats ? `${monthStats.delivered} delivered · ${monthStats.returned} returned · ${monthStats.open} not delivered yet` : undefined} />
         <Stat label="Profit this month" value={monthStats ? inr(monthStats.profit) : '—'} tone={monthStats ? (monthStats.profit >= 0 ? 'good' : 'bad') : undefined} sub={monthStats && monthStats.spend > 0 ? 'After product, packing, shipping and ads' : 'Ads NOT included yet. Add balance readings.'} />
         <Stat label="Average spend per day" value={avgSpend ? inr(avgSpend) : '—'} sub="Last 7 days" />
         <Stat label="Money lasts about" value={runway !== null ? `${runway.toFixed(1)} days` : '—'} tone={runway !== null && runway < 1.5 ? 'bad' : undefined} sub={runway !== null && runway < 1.5 ? 'Add funds today' : 'At the current spend'} />

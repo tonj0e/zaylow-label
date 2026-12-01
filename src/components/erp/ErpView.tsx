@@ -32,7 +32,7 @@ export const ErpView: React.FC<ErpViewProps> = ({ orders }) => {
   // while this page is open, show what the automatic sender did
   useEffect(() => { const t = setInterval(refreshLog, 4000); return () => clearInterval(t); }, []);
 
-  const list = useMemo(() => orders.filter((o) => localDay(o.createdAt) === day), [orders, day]);
+  const list = useMemo(() => orders.filter((o) => !/INF:/.test(o.notes || '') && localDay(o.createdAt) === day), [orders, day]);
   const total = useMemo(() => list.reduce((n, o) => n + (o.codAmount || 0) + (o.advancePaid || 0), 0), [list]);
   const waiting = useMemo(() => { void log; return ErpService.pendingToday(orders).length; }, [orders, log]);
 

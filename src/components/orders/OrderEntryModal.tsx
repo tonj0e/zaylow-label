@@ -17,8 +17,12 @@ interface OrderEntryModalProps {
   settings: CompanySettings;
   /** Free gift for an influencer: fills the customer, sends it as Prepaid with no amount, and tags the order. */
   influencer?: InfluencerPreset | null;
+  /** Send a returned parcel again for the shipping charge only. */
+  rebook?: RebookPreset | null;
 }
 
+/** A returned parcel the customer wants again: same customer and product, they pay only the shipping charge. */
+export interface RebookPreset { fromId: string; name: string; phone: string; addressLine: string; landmark: string; city: string; district: string; state: string; pinCode: string; productName: string; qty: number }
 export interface InfluencerPreset { id: string; name: string; phone: string; addressLine: string; city: string; district: string; state: string; pinCode: string }
 
 interface StockRow { id: string; product_name: string; sku?: string; available?: number }
@@ -58,7 +62,7 @@ const Section: React.FC<{ title: string; note?: string; children: React.ReactNod
   </section>
 );
 
-export const OrderEntryModal: React.FC<OrderEntryModalProps> = ({ isOpen, onClose, onSave, settings, influencer }) => {
+export const OrderEntryModal: React.FC<OrderEntryModalProps> = ({ isOpen, onClose, onSave, settings, influencer, rebook }) => {
   const [orderId, setOrderId] = useState(generateNewOrderId());
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
@@ -139,13 +143,19 @@ export const OrderEntryModal: React.FC<OrderEntryModalProps> = ({ isOpen, onClos
       setDistrict(influencer.district); setState(influencer.state); setPinCode(influencer.pinCode);
       setPaymentType('Prepaid'); setAdvancePaid('0'); setPaidTouched(true);
     }
+    if (rebook) {
+      setCustomerName(rebook.name); setPhone(rebook.phone); setAddressLine(rebook.addressLine); setLandmark(rebook.landmark); setCity(rebook.city);
+      setDistrict(rebook.district); setState(rebook.state); setPinCode(rebook.pinCode);
+      setProductName(rebook.productName); setQuantity(String(rebook.qty || 1));
+      setPaymentType('Prepaid'); setAdvancePaid('40'); setPaidTouched(true);
+    }
     setErrors({}); setSaveError(''); setIsScannerOpen(false); setPendingOrder(null);
     // the paste box and its notes start empty too, and a late answer for the old order is ignored
     pasteTicket.current += 1; setPasteText(''); setPasteNote(null); setDistrictHints([]);
     setStockLoading(true);
     DataService.getStockSummary().then((rows) => setInventory(rows as StockRow[])).catch(console.error).finally(() => setStockLoading(false));
     setTimeout(() => { if (window.matchMedia('(min-width: 768px)').matches) nameRef.current?.focus(); }, 50);
-  }, [isOpen, settings.defaultCourier, settings.defaultPaymentType]);
+  }, [isOpen, rebook, settings.defaultCourier, settings.defaultPaymentType]);
 
   const qty = Math.max(parseInt(quantity, 10) || 1, 1);
   const cod = paymentType === 'COD' ? parseInt(codAmount, 10) || 0 : 0;
@@ -170,13 +180,13 @@ export const OrderEntryModal: React.FC<OrderEntryModalProps> = ({ isOpen, onClos
     paymentType,
     codAmount: cod,
     advancePaid: influencer ? 0 : advance,
-    ...(influencer ? { notes: `INFLUENCER INF:${influencer.id}` } : {}),
+    ...(influencer ? { notes: `INFLUENCER INF:${influencer.id}` } : rebook ? { notes: `REBOOK:${rebook.fromId}` } : {}),
     status: 'Pending',
     createdAt: new Date().toISOString(),
     date: new Date().toISOString(),
     ...(warrantyDays > 0 ? { warrantyStart: new Date().toISOString(), warrantyEnd: new Date(Date.now() + warrantyDays * 86400000).toISOString() } : {}),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [influencer, orderId, customerName, phone, addressLine, landmark, city, district, state, pinCode, productName, sku, qty, weightKg, courier, paymentType, cod, advance, warrantyDays]);
+  }), [influencer, rebook, orderId, customerName, phone, addressLine, landmark, city, district, state, pinCode, productName, sku, qty, weightKg, courier, paymentType, cod, advance, warrantyDays]);
 
   if (!isOpen) return null;
 
@@ -268,6 +278,7 @@ export const OrderEntryModal: React.FC<OrderEntryModalProps> = ({ isOpen, onClos
 
         <div className="p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_21rem] gap-4 sm:gap-6 max-sm:flex-1 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:content-start">
           <form id="order-form" onSubmit={handleSubmit} noValidate className="space-y-4 min-w-0">
+            {rebook && <div className="k-card2 rounded-[24px] p-4 text-sm"><b>Sending {rebook.fromId} again.</b> The customer pays only the shipping charge. Put the amount they paid below (usually ₹38 to ₹40). The product must be back in stock first.</div>}
             {influencer && <div className="k-card2 rounded-[24px] p-4 text-sm"><b>Free gift for {influencer.name}.</b> It goes out as Prepaid with no money taken. It is not counted in sales or profit; its cost is added to the influencer instead.</div>}
             <Section title="Customer">
               <div className="rounded-2xl p-3 space-y-2 k-card2">
