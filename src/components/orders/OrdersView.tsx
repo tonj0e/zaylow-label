@@ -57,6 +57,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
   const [toast, setToast] = useState<{ orderId: string; customerName: string; trackingNumber: string } | null>(null);
   const [courierFilter, setCourierFilter] = useState('ALL');
   const [paymentFilter, setPaymentFilter] = useState('ALL');
+  const [sourceFilter, setSourceFilter] = useState('ALL');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(1);
 
@@ -135,7 +136,8 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
     onUpdateStatus(order.id, status);
   };
 
-  const filtersActive = courierFilter !== 'ALL' || paymentFilter !== 'ALL';
+  const filtersActive = courierFilter !== 'ALL' || paymentFilter !== 'ALL' || sourceFilter !== 'ALL';
+  const webCount = orders.filter((o) => /WEB:1/.test(o.notes || '')).length;
   const pills: [string, string, number][] = [['ALL', 'All', orders.length], ...STATUS_ORDER.filter((s) => (counts[s] || 0) > 0 || s === statusFilter).map((s) => [s, s, counts[s] || 0] as [string, string, number])];
 
   if (loading && orders.length === 0) {
@@ -255,7 +257,12 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
               <option value="COD">COD only</option>
               <option value="Prepaid">Prepaid only</option>
             </select>
-            {filtersActive && <button onClick={() => { setCourierFilter('ALL'); setPaymentFilter('ALL'); setPage(1); }} className="text-sm font-semibold underline">Clear</button>}
+            <select aria-label="Order source" value={sourceFilter} onChange={(e) => { setSourceFilter(e.target.value); setPage(1); }} className="k-field" style={{ width: 'auto', borderRadius: 999, padding: '.45rem 1rem', fontSize: '.8rem' }}>
+              <option value="ALL">All sources</option>
+              <option value="WEB">Website orders ({webCount})</option>
+              <option value="OTHER">Not from website</option>
+            </select>
+            {filtersActive && <button onClick={() => { setCourierFilter('ALL'); setPaymentFilter('ALL'); setSourceFilter('ALL'); setPage(1); }} className="text-sm font-semibold underline">Clear</button>}
             <button onClick={() => filtered.length && onAddToQueue(filtered)} disabled={!filtered.length} className="k-btn k-btn-ghost px-4 py-2 text-sm">
               <ListPlus className="w-4 h-4" /> Add all {filtered.length.toLocaleString('en-IN')} to queue
             </button>
