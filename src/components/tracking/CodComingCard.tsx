@@ -51,23 +51,36 @@ export const CodComingCard: React.FC<Props> = ({ orders, bills }) => {
     });
     const billList = (bills || []).map((b) => ({ ...b, key: toDayKey(b.date) })).filter((b) => b.key);
     const used = new Set<string>();
+    // India Post can send more than one bill for a day (one per contract). Earliest delivery days take the earliest bills first.
     const days = [...byDay.entries()]
-      .sort((a, b) => b[0].localeCompare(a[0]))
+      .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([key, list]) => {
         const total = list.reduce((n, o) => n + o.codAmount, 0);
-        // India Post bills the day after delivery; allow for a weekend or holiday gap
         const near = billList.filter((b) => !used.has(b.id) && b.key > key && b.key <= addDays(key, 4));
-        const exact = near.find((b) => Math.round(b.amount) === Math.round(total));
-        const bill = exact || near.find((b) => b.key === addDays(key, 1));
-        if (bill) used.add(bill.id);
+        const billDay = near.map((b) => b.key).sort()[0];
+        const group = billDay ? near.filter((b) => b.key === billDay) : [];
+        group.forEach((b) => used.add(b.id));
+        const billTotal = group.reduce((n, b) => n + b.amount, 0);
+        const pendingTotal = group.filter((b) => !/remit/i.test(b.status)).reduce((n, b) => n + b.amount, 0);
+        const bill = group.length ? { key: billDay, amount: billTotal, count: group.length } : undefined;
         let state: State = 'expected';
-        if (bill) state = exact ? (/remit/i.test(bill.status) ? 'paid' : 'pending') : 'different';
-        return { key, list, total, bill, state };
+        if (bill) state = Math.round(billTotal) === Math.round(total) ? (pendingTotal > 0 ? 'pending' : 'paid') : 'different';
+        // money still to come: the real pending bill amount when India Post has billed it, else what the parcels add up to
+        const owed = bill ? pendingTotal : total;
+        return { key, list, total, bill, state, owed, billOnly: false };
       });
+    // bills still pending that no delivery day in this app matches (parcels not marked Delivered here): India Post's number still counts
+    const loose = new Map<string, { amount: number; count: number }>();
+    billList.filter((b) => !used.has(b.id) && !/remit/i.test(b.status)).forEach((b) => {
+      const cur = loose.get(b.key) || { amount: 0, count: 0 };
+      loose.set(b.key, { amount: cur.amount + b.amount, count: cur.count + 1 });
+    });
+    loose.forEach((v, key) => days.push({ key, list: [], total: v.amount, bill: { key, amount: v.amount, count: v.count }, state: 'pending' as State, owed: v.amount, billOnly: true }));
+    days.sort((a, b) => b.key.localeCompare(a.key));
     return { days, unknownCount, unknownTotal };
   }, [orders, bills]);
 
-  const coming = days.filter((d) => d.state !== 'paid').reduce((n, d) => n + d.total, 0);
+  const coming = days.reduce((n, d) => n + d.owed, 0);
   const shown = showAll ? days : days.slice(0, 7);
   const label: Record<State, string> = { paid: 'Paid to you', pending: 'Bill pending', different: 'Check the amount', expected: 'Not billed yet' };
 
@@ -76,7 +89,7 @@ export const CodComingCard: React.FC<Props> = ({ orders, bills }) => {
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div className="min-w-0">
           <h3 className="text-xl font-bold k-display flex items-center gap-2"><Wallet className="w-5 h-5 k-lime-text" /> COD money coming</h3>
-          <p className="text-sm k-muted mt-1">Worked out from parcels marked Delivered. India Post pays each day's COD the next day, less about ₹6 to ₹7 per parcel.</p>
+          <p className="text-sm k-muted mt-1">Worked out from parcels marked Delivered. India Post pays each day's COD the next day, less about ₹6 to ₹7 per parcel. Once a day is billed, India Post's own bill amount is used.</p>
         </div>
         <div className="text-right">
           <p className="text-xs k-muted">Still to receive</p>
@@ -92,16 +105,16 @@ export const CodComingCard: React.FC<Props> = ({ orders, bills }) => {
             const isOpen = open === d.key;
             return (
               <li key={d.key} className="border-t k-rule first:border-t-0">
-                <button onClick={() => setOpen(isOpen ? null : d.key)} aria-expanded={isOpen} className="w-full grid grid-cols-[1fr_auto_auto] md:grid-cols-[6rem_1fr_auto_5rem_auto] items-center gap-x-3 gap-y-1 px-4 py-3 text-left">
+                <button onClick={() => !d.billOnly && setOpen(isOpen ? null : d.key)} aria-expanded={isOpen} className="w-full grid grid-cols-[1fr_auto_auto] md:grid-cols-[6rem_1fr_auto_5rem_auto] items-center gap-x-3 gap-y-1 px-4 py-3 text-left">
                   <span className="text-sm font-semibold md:order-1">{nice(d.key)}</span>
-                  <span className="col-start-1 row-start-2 md:col-start-auto md:row-start-auto md:order-2 text-xs md:text-sm k-muted min-w-0">{d.list.length} parcel{d.list.length === 1 ? '' : 's'} delivered</span>
+                  <span className="col-start-1 row-start-2 md:col-start-auto md:row-start-auto md:order-2 text-xs md:text-sm k-muted min-w-0">{d.billOnly ? `India Post bill${d.bill && d.bill.count > 1 ? 's' : ''} for this day` : `${d.list.length} parcel${d.list.length === 1 ? '' : 's'} delivered`}</span>
                   <span className="col-start-2 row-start-2 md:col-start-auto md:row-start-auto md:order-3 text-xs font-medium rounded-full px-2.5 py-1 whitespace-nowrap justify-self-end" style={{ background: 'var(--card)' }}>{label[d.state]}</span>
-                  <span className="col-start-2 row-start-1 md:col-start-auto md:row-start-auto md:order-4 text-right text-sm font-bold">{inr(d.total)}</span>
+                  <span className="col-start-2 row-start-1 md:col-start-auto md:row-start-auto md:order-4 text-right text-sm font-bold">{inr(d.bill ? d.bill.amount : d.total)}</span>
                   <ChevronDown className="col-start-3 row-span-2 md:row-span-1 md:col-start-auto md:order-5 w-4 h-4 k-muted shrink-0 transition-transform" style={{ transform: isOpen ? 'rotate(180deg)' : undefined }} />
                 </button>
-                {isOpen && (
+                {isOpen && !d.billOnly && (
                   <div className="px-4 pb-4">
-                    {d.state === 'different' && d.bill && <p className="text-xs mb-2 k-warn">India Post's bill for {nice(d.bill.key)} is {inr(d.bill.amount)}, not {inr(d.total)}. Check the parcels below against the bill's articles.</p>}
+                    {d.state === 'different' && d.bill && <p className="text-xs mb-2 k-warn">India Post's bill{d.bill.count > 1 ? 's' : ''} for {nice(d.bill.key)} add up to {inr(d.bill.amount)}, but the parcels below add up to {inr(d.total)}. The money counted is India Post's. Check one parcel's COD amount against the bill.</p>}
                     <ul className="rounded-xl overflow-hidden" style={{ background: 'var(--card)' }}>
                       {d.list.map((o) => (
                         <li key={o.id} className="flex items-center gap-3 px-3 py-2 text-sm border-t k-rule first:border-t-0">

@@ -340,6 +340,12 @@ export function App() {
     return result;
   };
 
+  const handleApplyDelivered = async (items: { id: string; date: string }[], onProgress?: (done: number, total: number) => void) => {
+    const result = await DataService.applyDeliveredFromBills(items, onProgress);
+    setOrders(await DataService.getOrders());
+    return result;
+  };
+
   const handleDeleteOrder = async (id: string) => {
     const success = await DataService.deleteOrder(id);
     if (success) {
@@ -533,6 +539,7 @@ export function App() {
               onUpdateStatus={handleUpdateStatus}
               onUpdateTracking={handleUpdateTracking}
               onApplyTrackingBatch={handleApplyTrackingBatch}
+              onApplyDelivered={handleApplyDelivered}
               onRefreshOrders={async () => { setOrders(await DataService.getOrders()); }}
             />
           )}

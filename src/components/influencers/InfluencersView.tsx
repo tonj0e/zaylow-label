@@ -2,13 +2,13 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw, X, Trash2, Plus, Gift as GiftIcon, Pencil, ExternalLink } from 'lucide-react';
 import { InfluencerService, influencerError, GIFT_STATUS, PLATFORMS, type Influencer, type Gift } from '../../services/influencerService';
 import { AdsService, DEFAULT_SETTINGS, type Settings } from '../../services/adsService';
+import { DataService } from '../../services/dataService';
 import type { Order } from '../../types';
 import type { InfluencerPreset } from '../orders/OrderEntryModal';
 
 const inr = (n: number) => `${n < 0 ? '−' : ''}₹${Math.abs(Math.round(n * 100) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const dmy = (d: string) => d.slice(0, 10).split('-').reverse().join('/');
-const PRODUCTS = ['Period massager', 'Period massager premium', 'Mint roller', 'Eraser'];
 
 const Sheet: React.FC<{ title: string; onClose: () => void; children: React.ReactNode }> = ({ title, onClose, children }) => (
   <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label={title}>
@@ -31,7 +31,7 @@ const Stat: React.FC<{ label: string; value: string; sub?: string }> = ({ label,
   </div>
 );
 
-const PersonForm: React.FC<{ person?: Influencer; onClose: () => void; onSaved: () => void }> = ({ person, onClose, onSaved }) => {
+const PersonForm: React.FC<{ person?: Influencer; needAddress?: boolean; onClose: () => void; onSaved: () => void }> = ({ person, needAddress, onClose, onSaved }) => {
   const [f, setF] = useState({ name: person?.name || '', platform: person?.platform || 'Instagram', handle: person?.handle || '', followers: person?.followers ? String(person.followers) : '', phone: person?.phone || '', city: person?.city || '', address: person?.address_line || '', district: person?.district || '', state: person?.state || '', pin: person?.pincode || '', note: person?.note || '' });
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((p) => ({ ...p, [k]: e.target.value }));
@@ -43,6 +43,7 @@ const PersonForm: React.FC<{ person?: Influencer; onClose: () => void; onSaved: 
   return (
     <Sheet title={person ? 'Edit influencer' : 'Add influencer'} onClose={onClose}>
       <div className="space-y-3">
+        {needAddress && <p className="text-sm rounded-xl p-3" style={{ background: 'color-mix(in srgb, var(--lime) 14%, transparent)' }}>To print a label, fill in the phone, address, city and 6 digit PIN code, then press Save and Send with label again.</p>}
         <label className="block"><span className="k-label">Name</span><input className="k-field" value={f.name} onChange={set('name')} /></label>
         <div className="grid grid-cols-2 gap-3">
           <label className="block"><span className="k-label">Platform</span><select className="k-field" value={f.platform} onChange={set('platform')}>{PLATFORMS.map((p) => <option key={p}>{p}</option>)}</select></label>
@@ -67,8 +68,12 @@ const PersonForm: React.FC<{ person?: Influencer; onClose: () => void; onSaved: 
 
 const GiftForm: React.FC<{ person: Influencer; gift?: Gift; settings: Settings; onClose: () => void; onSaved: () => void }> = ({ person, gift, settings, onClose, onSaved }) => {
   const piece = (qty: number) => Math.round((settings.product_cost * qty + settings.box + settings.label + settings.bag) * 100) / 100;
-  const [f, setF] = useState({ date: gift?.gift_date || localDay(), product: gift?.product || PRODUCTS[0], qty: String(gift?.qty || 1), cost: gift ? String(gift.cost) : String(piece(1)), shipping: gift ? String(gift.shipping) : '', tracking: gift?.tracking || '', status: gift?.status || 'To send', link: gift?.post_link || '', note: gift?.note || '' });
+  const [f, setF] = useState({ date: gift?.gift_date || localDay(), product: gift?.product || '', qty: String(gift?.qty || 1), cost: gift ? String(gift.cost) : String(piece(1)), shipping: gift ? String(gift.shipping) : '', tracking: gift?.tracking || '', status: gift?.status || 'To send', link: gift?.post_link || '', note: gift?.note || '' });
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const [other, setOther] = useState(false);
+  const [names, setNames] = useState<string[]>([]);
+  useEffect(() => { DataService.getStockSummary().then((rows: { product_name?: string }[]) => { const list = [...new Set(rows.map((r) => (r.product_name || '').trim()).filter(Boolean))].sort(); setNames(list); setF((p) => (p.product || other ? p : { ...p, product: list[0] || '' })); }).catch(() => {}); }, []);
+  const options = f.product && !names.includes(f.product) ? [f.product, ...names] : names;
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((p) => ({ ...p, [k]: e.target.value }));
   const setQty = (e: React.ChangeEvent<HTMLInputElement>) => { const q = Math.max(1, parseInt(e.target.value, 10) || 1); setF((p) => ({ ...p, qty: e.target.value, ...(gift ? {} : { cost: String(piece(q)) }) })); };
   const save = async () => {
@@ -80,7 +85,7 @@ const GiftForm: React.FC<{ person: Influencer; gift?: Gift; settings: Settings; 
     <Sheet title={gift ? `Edit gift for ${person.name}` : `Give product to ${person.name}`} onClose={onClose}>
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
-          <label className="block col-span-2"><span className="k-label">Product</span><input className="k-field" list="gift-products" value={f.product} onChange={set('product')} /><datalist id="gift-products">{PRODUCTS.map((p) => <option key={p} value={p} />)}</datalist></label>
+          <label className="block col-span-2"><span className="k-label">Product</span><select className="k-field" value={other ? '__other' : f.product} onChange={(e) => { if (e.target.value === '__other') { setOther(true); setF((p) => ({ ...p, product: '' })); } else { setOther(false); setF((p) => ({ ...p, product: e.target.value })); } }}>{options.length === 0 && <option value="">Loading products…</option>}{options.map((p) => <option key={p} value={p}>{p}</option>)}<option value="__other">Other product (type the name)…</option></select>{other && <input className="k-field mt-2" autoFocus placeholder="Product name" value={f.product} onChange={set('product')} />}</label>
           <label className="block"><span className="k-label">Pieces</span><input className="k-field" type="number" min="1" value={f.qty} onChange={setQty} /></label>
           <label className="block"><span className="k-label">Date</span><input className="k-field" type="date" value={f.date} onChange={set('date')} /></label>
           <label className="block"><span className="k-label">Our cost (₹)</span><input className="k-field" type="number" min="0" step="0.01" value={f.cost} onChange={set('cost')} /></label>
@@ -105,7 +110,7 @@ export const InfluencersView: React.FC<{ orders: Order[]; onCreateOrder: (p: Inf
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(true);
-  const [personForm, setPersonForm] = useState<{ person?: Influencer } | null>(null);
+  const [personForm, setPersonForm] = useState<{ person?: Influencer; needAddress?: boolean } | null>(null);
   const [giftForm, setGiftForm] = useState<{ person: Influencer; gift?: Gift } | null>(null);
 
   const load = useCallback(async () => {
@@ -166,7 +171,7 @@ export const InfluencersView: React.FC<{ orders: Order[]; onCreateOrder: (p: Inf
         const pieces = mine.reduce((n, g) => n + g.qty, 0);
         const cost = mine.reduce((n, g) => n + g.cost + g.shipping, 0);
         const send = () => {
-          if (!p.phone || !p.address_line || !p.city || !/^\d{6}$/.test(p.pincode || '')) { setErr(`Add ${p.name}'s phone, address, city and 6 digit PIN code first (pencil button), then send.`); return; }
+          if (!p.phone || !p.address_line || !p.city || !/^\d{6}$/.test(p.pincode || '')) { setErr(''); setPersonForm({ person: p, needAddress: true }); return; }
           setErr(''); onCreateOrder({ id: p.id, name: p.name, phone: p.phone, addressLine: p.address_line, city: p.city, district: p.district || '', state: p.state || '', pinCode: p.pincode || '' });
         };
         return (
@@ -220,7 +225,7 @@ export const InfluencersView: React.FC<{ orders: Order[]; onCreateOrder: (p: Inf
       })}
       </div>
 
-      {personForm && <PersonForm person={personForm.person} onClose={() => setPersonForm(null)} onSaved={() => void load()} />}
+      {personForm && <PersonForm person={personForm.person} needAddress={personForm.needAddress} onClose={() => setPersonForm(null)} onSaved={() => void load()} />}
       {giftForm && <GiftForm person={giftForm.person} gift={giftForm.gift} settings={settings} onClose={() => setGiftForm(null)} onSaved={() => void load()} />}
     </div>
   );

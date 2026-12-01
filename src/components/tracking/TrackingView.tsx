@@ -12,6 +12,7 @@ interface TrackingViewProps {
   settings: CompanySettings;
   onUpdateStatus: (id: string, status: OrderStatus) => void;
   onUpdateTracking: (id: string, trackingNumber: string, shippingLabelUrl: string | null) => void;
+  onApplyDelivered: (items: { id: string; date: string }[], onProgress?: (done: number, total: number) => void) => Promise<{ saved: number; failed: string[] }>;
   onApplyTrackingBatch: (pairs: { id: string; awb: string; status: OrderStatus; next?: OrderStatus; setTracking?: boolean }[], onProgress?: (done: number, total: number) => void) => Promise<{ saved: number; failed: string[] }>;
   onRefreshOrders: () => Promise<void>;
 }
@@ -54,7 +55,7 @@ const looksLikeArticle = (v: string) => /^[A-Z]{2}\d{9}[A-Z]{2}$/i.test(v.trim()
 
 const fmtDay = (v: string) => { const d = new Date(v); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }); };
 
-export const TrackingView: React.FC<TrackingViewProps> = ({ orders, settings, onUpdateStatus, onUpdateTracking, onApplyTrackingBatch, onRefreshOrders }) => {
+export const TrackingView: React.FC<TrackingViewProps> = ({ orders, settings, onUpdateStatus, onUpdateTracking, onApplyTrackingBatch, onApplyDelivered, onRefreshOrders }) => {
   const [tab, setTab] = useState<Tab>('needs');
   const [courier, setCourier] = useState<'India Post' | 'ALL'>('India Post');
   const [search, setSearch] = useState('');
@@ -394,7 +395,7 @@ export const TrackingView: React.FC<TrackingViewProps> = ({ orders, settings, on
         </section>
       </div>
 
-      {codModal && <CodBillsModal onClose={() => setCodModal(false)} onSaved={() => setCodStore(readCodBills())} />}
+      {codModal && <CodBillsModal orders={orders} onApplyDelivered={onApplyDelivered} onClose={() => setCodModal(false)} onSaved={() => setCodStore(readCodBills())} />}
       {importing && <BookingImportModal orders={orders} onClose={() => setImporting(false)} onApply={(pairs, progress) => onApplyTrackingBatch(pairs, progress)} />}
 
       {toast && (

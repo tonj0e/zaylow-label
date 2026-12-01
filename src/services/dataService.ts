@@ -494,6 +494,35 @@ export class DataService {
   }
 
   /**
+   * Mark parcels Delivered on the exact day India Post's COD bill says, so the COD money card can match them with the bills.
+   * Orders that already have a different delivery day are corrected to the bill's day.
+   */
+  static async applyDeliveredFromBills(
+    items: { id: string; date: string }[],
+    onProgress?: (done: number, total: number) => void,
+  ): Promise<{ saved: number; failed: string[] }> {
+    let saved = 0; let done = 0;
+    const failed: string[] = [];
+    const CHUNK = 5;
+    for (let i = 0; i < items.length; i += CHUNK) {
+      await Promise.all(items.slice(i, i + CHUNK).map(async (it) => {
+        let ok = true;
+        const { data, error } = await anySupabase.from('orders').select('remarks').eq('inventory_id', it.id).single();
+        if (error) ok = false;
+        else {
+          const base = String((data as any)?.remarks || '').replace(/\s*\|\s*DLV:\d{4}-\d{2}-\d{2}/g, '').trim();
+          const { error: e2 } = await anySupabase.from('orders').update({ status: 'Delivered', remarks: `${base} | DLV:${it.date}`.trim() }).eq('inventory_id', it.id);
+          if (e2) { console.error('Could not mark delivered', it.id, e2); ok = false; }
+          else await anySupabase.from('inventory_items').update({ status: 'Delivered', updated_at: new Date().toISOString() }).eq('order_id', it.id);
+        }
+        if (ok) saved += 1; else failed.push(it.id);
+        done += 1; onProgress?.(done, items.length);
+      }));
+    }
+    return { saved, failed };
+  }
+
+  /**
    * Change an order's status from an imported India Post report. Unlike a manual "Delivered" click this does
    * not stamp today's date as the delivery day, because the report does not say when it was delivered.
    */
