@@ -46,6 +46,7 @@ export const AiAgentService = {
     return { telegram: !!d.telegram, model: d.model ?? null };
   },
   async telegramTest(): Promise<void> { await call({ mode: 'telegram_test' }); },
+  async emailTest(): Promise<void> { await call({ mode: 'email_test' }); },
   /** Natural voice from NVIDIA (English and Hindi). Returns a WAV as base64. */
   async speak(text: string, language: AgentLang): Promise<{ audio: string; voice: string }> {
     const d = await call({ mode: 'speak', text, language });

@@ -239,8 +239,14 @@ export const useAssistant = () => {
     catch (e) { setTgMsg(agentError(e)); } finally { setTgBusy(false); }
   };
 
+  const testEmail = async () => {
+    setTgBusy(true); setTgMsg('');
+    try { await AiAgentService.emailTest(); setTgMsg('Test email sent. Check your inbox (and spam).'); }
+    catch (e) { setTgMsg(agentError(e)); } finally { setTgBusy(false); }
+  };
+
   return {
-    lang, setLang, speak, setSpeak, engine, setEngine, voiceName, setVoiceName, langVoices, best,
+    testEmail, lang, setLang, speak, setSpeak, engine, setEngine, voiceName, setVoiceName, langVoices, best,
     turns, text, setText, busy, makingReport, listening, speaking, status, err, voiceNote,
     reports, reportsMsg, tg, tgMsg, tgBusy,
     ask, mic, cancelListening, makeReport, testTelegram, stopSpeaking, speechLang,

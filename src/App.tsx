@@ -10,6 +10,7 @@ import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { DashboardView } from './components/dashboard/DashboardView';
 import { OrdersView } from './components/orders/OrdersView';
+import { loadShared, saveShared } from './services/sharedStore';
 import { OrderEntryModal, type InfluencerPreset, type RebookPreset } from './components/orders/OrderEntryModal';
 import { InfluencerService } from './services/influencerService';
 import { AdsService } from './services/adsService';
@@ -427,7 +428,16 @@ export function App() {
   const handleSaveSettings = (newSettings: CompanySettings) => {
     StorageService.saveSettings(newSettings);
     setSettings(newSettings);
+    void saveShared('company_settings', newSettings);
   };
+
+  // the sender address and shop settings are shared by every computer and phone
+  useEffect(() => {
+    void loadShared<CompanySettings>('company_settings').then((v) => {
+      if (v) { StorageService.saveSettings(v); setSettings(StorageService.getSettings()); }
+      else void saveShared('company_settings', StorageService.getSettings());
+    });
+  }, []);
 
   const pendingCount = orders.filter(o => o.status === 'Pending').length;
 

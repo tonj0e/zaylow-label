@@ -5,6 +5,7 @@ import { DataService } from '../../services/dataService';
 import { useCached } from '../../hooks/useCached';
 import { TrackingScannerModal } from '../orders/TrackingScannerModal';
 import { orderValue } from '../../utils/orderValue';
+import { loadShared, saveShared } from '../../services/sharedStore';
 import { AdsService, buildStats, isInfluencerOrder, orderValue as adsOrderValue, DEFAULT_SETTINGS, type Settings } from '../../services/adsService';
 import { PriceService } from '../../services/priceService';
 import {
@@ -406,7 +407,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const setGoal = (n: number) => {
     setGoalState(n);
     try { localStorage.setItem('zaylow_daily_goal', String(n)); } catch { /* storage unavailable */ }
+    void saveShared('daily_goal', n);
   };
+  useEffect(() => { void loadShared<number>('daily_goal').then((v) => { if (typeof v === 'number' && v > 0) setGoalState(v); }); }, []);
 
   const { data: overview } = useCached('inventory-overview', () => DataService.getInventoryOverview());
   const stock: StockRow[] | null = overview ? (overview.stock as StockRow[]) : null;

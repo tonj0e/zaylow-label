@@ -171,6 +171,7 @@ export const SettingsPanel: React.FC<{ a: A }> = ({ a }) => (
       <p className="text-xs k-muted mt-1.5">{a.tg === false ? 'In Supabase, Edge Functions, Secrets, add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID.' : a.tg === true ? 'The daily report is sent there too.' : 'Checking…'}</p>
       {a.tgMsg && <p role="status" className="text-xs font-medium mt-2">{a.tgMsg}</p>}
       {a.tg !== null && <button type="button" onClick={a.testTelegram} disabled={a.tgBusy || a.tg === false} className="k-btn k-btn-soft h-10 px-4 text-sm mt-3">{a.tgBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Send test message</button>}
+      <button type="button" onClick={a.testEmail} disabled={a.tgBusy} className="k-btn k-btn-soft h-10 px-4 text-sm mt-3 ml-2"><Send className="w-4 h-4" /> Send test email</button>
     </div>
     <p className="text-xs k-muted flex items-start gap-2"><ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" /> It can only read. It sees totals, never customer names, phones or addresses. Customer details are added by the app after the answer.</p>
   </div>

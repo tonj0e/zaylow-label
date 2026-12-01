@@ -347,6 +347,16 @@ async function telegram(text: string): Promise<{ ok: boolean; error?: string }> 
   return { ok: true };
 }
 
+/** Email through Resend (https://resend.com). Needs the secrets RESEND_API_KEY and EMAIL_TO; EMAIL_FROM is optional. */
+async function email(subject: string, text: string): Promise<{ ok: boolean; error?: string }> {
+  const key = Deno.env.get('RESEND_API_KEY'), to = Deno.env.get('EMAIL_TO');
+  if (!key || !to) return { ok: false, error: 'Email is not connected. Add RESEND_API_KEY and EMAIL_TO in Supabase > Edge Functions > Secrets.' };
+  const from = Deno.env.get('EMAIL_FROM') || 'ZAYLOW <onboarding@resend.dev>';
+  const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from, to: to.split(',').map((x) => x.trim()).filter(Boolean), subject, text }) });
+  if (!r.ok) { const b = await r.json().catch(() => ({})); return { ok: false, error: `Email service said: ${b?.message || r.status}` }; }
+  return { ok: true };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ error: 'Use POST.' }, 405);
@@ -369,10 +379,15 @@ Deno.serve(async (req: Request) => {
       return json(await speak(text, language));
     }
     if (payload?.mode === 'status') {
-      return json({ telegram: !!(Deno.env.get('TELEGRAM_BOT_TOKEN') && Deno.env.get('TELEGRAM_CHAT_ID')), model: Deno.env.get('AI_MODEL') || null });
+      return json({ telegram: !!(Deno.env.get('TELEGRAM_BOT_TOKEN') && Deno.env.get('TELEGRAM_CHAT_ID')), email: !!(Deno.env.get('RESEND_API_KEY') && Deno.env.get('EMAIL_TO')), model: Deno.env.get('AI_MODEL') || null });
     }
     if (payload?.mode === 'telegram_test') {
       const r = await telegram('ZAYLOW assistant: Telegram is connected. The daily report will arrive here.');
+      return r.ok ? json({ ok: true }) : json({ error: r.error }, 400);
+    }
+
+    if (payload?.mode === 'email_test') {
+      const r = await email('ZAYLOW: email is connected', 'ZAYLOW assistant: email is connected. The daily report will arrive here.');
       return r.ok ? json({ ok: true }) : json({ error: r.error }, 400);
     }
 
@@ -382,7 +397,8 @@ Deno.serve(async (req: Request) => {
       const text = `${ai}${returnedBlock(returned)}`;
       const { error: saveErr } = await db.from('ai_reports').upsert({ report_date: (facts as any).today, text, snapshot: facts }, { onConflict: 'report_date' });
       const tg = await telegram(`ZAYLOW daily report ${(facts as any).today}\n\n${text}`);
-      return json({ answer: text, saved: !saveErr, saveError: saveErr?.message, telegram: tg.ok, telegramError: tg.ok ? undefined : tg.error });
+      const em = await email(`ZAYLOW daily report ${(facts as any).today}`, text);
+      return json({ answer: text, saved: !saveErr, saveError: saveErr?.message, telegram: tg.ok, telegramError: tg.ok ? undefined : tg.error, email: em.ok, emailError: em.ok || (em.error || '').includes('not connected') ? undefined : em.error });
     }
 
     const question = String(payload?.question || '').trim().slice(0, 600);

@@ -1,0 +1,9 @@
+-- App settings shared by every computer and phone (sender address, daily goal). Run once in Supabase SQL Editor. Safe to run again.
+create table if not exists public.app_kv (
+  key text primary key,
+  value jsonb not null,
+  updated_at timestamptz default now()
+);
+alter table public.app_kv enable row level security;
+drop policy if exists "signed in users only" on public.app_kv;
+create policy "signed in users only" on public.app_kv for all to authenticated using (true) with check (true);

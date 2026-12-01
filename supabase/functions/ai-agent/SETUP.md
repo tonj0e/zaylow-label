@@ -26,3 +26,10 @@ It is added to the AI's rules on the next question. It cannot make the AI able t
 
 ## Two NVIDIA keys
 - `AI_API_KEY` = chat key. `AI_VOICE_KEY` = natural-voice key (optional; if missing the chat key is used for voice too).
+
+## Daily report by email (1 Dec)
+1. Make a free account at resend.com, then API Keys > Create API Key. Copy it.
+2. Supabase > Edge Functions > Secrets, add `RESEND_API_KEY` (that key) and `EMAIL_TO` (your email; several can be separated by commas).
+   Optional `EMAIL_FROM`. Without it, mails come from `onboarding@resend.dev`, which Resend only lets you send to the email you signed up with.
+3. Paste the new `supabase/functions/ai-agent/index.ts` into the function and Deploy.
+4. AI assistant page > **Send test email**. The daily report is then emailed together with Telegram.
