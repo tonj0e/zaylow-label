@@ -26,6 +26,7 @@ import {
   Store,
   Megaphone,
   Gift,
+  Globe,
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -58,6 +59,7 @@ export type ActiveTab =
   | 'suppliers'
   | 'ads'
   | 'influencers'
+  | 'website'
   | 'agent';
 
 interface SidebarProps {
@@ -132,6 +134,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         }]
       : []),
     { title: 'Suppliers', items: [{ tab: 'suppliers', label: 'Suppliers', icon: Store }] },
+    { title: 'Website', items: [{ tab: 'website', label: 'Website orders', icon: Globe }] },
     { title: 'Ads', items: [{ tab: 'ads', label: 'Meta ads', icon: Megaphone }, { tab: 'influencers', label: 'Influencers', icon: Gift }] },
     { title: 'Assistant', items: [{ tab: 'agent', label: 'AI assistant', icon: Sparkles }] },
     {

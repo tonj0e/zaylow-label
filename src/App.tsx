@@ -39,6 +39,7 @@ const pageLoaders = {
   WarrantyCardView: () => import('./components/warranty/WarrantyCardView').then((m) => ({ default: m.WarrantyCardView })),
   AgentView: () => import('./components/agent/AgentView').then((m) => ({ default: m.AgentView })),
   AdsView: () => import('./components/ads/AdsView').then((m) => ({ default: m.AdsView })),
+  WebsiteOrdersView: () => import('./components/website/WebsiteOrdersView').then((m) => ({ default: m.WebsiteOrdersView })),
   InfluencersView: () => import('./components/influencers/InfluencersView').then((m) => ({ default: m.InfluencersView })),
   SuppliersView: () => import('./components/suppliers/SuppliersView').then((m) => ({ default: m.SuppliersView })),
   ClaimsView: () => import('./components/claims/ClaimsView').then((m) => ({ default: m.ClaimsView })),
@@ -64,6 +65,7 @@ const WarrantyCardView = lazy(pageLoaders.WarrantyCardView);
 const ClaimsView = lazy(pageLoaders.ClaimsView);
 const SuppliersView = lazy(pageLoaders.SuppliersView);
 const AdsView = lazy(pageLoaders.AdsView);
+const WebsiteOrdersView = lazy(pageLoaders.WebsiteOrdersView);
 const InfluencersView = lazy(pageLoaders.InfluencersView);
 const AgentView = lazy(pageLoaders.AgentView);
 const TrackingView = lazy(pageLoaders.TrackingView);
@@ -495,6 +497,7 @@ export function App() {
           {activeTab === 'inventory-add' && <InventoryAdd />}
           {activeTab === 'suppliers' && <SuppliersView />}
           {activeTab === 'ads' && <AdsView orders={orders} />}
+          {activeTab === 'website' && <WebsiteOrdersView orders={orders} onOpenOrders={() => navigateTo('orders')} />}
           {activeTab === 'influencers' && <InfluencersView orders={orders} onCreateOrder={(p) => { setInfluencerPreset(p); setIsOrderModalOpen(true); }} />}
           {activeTab === 'agent' && <AgentView />}
           {activeTab === 'inventory-list' && <InventoryList />}

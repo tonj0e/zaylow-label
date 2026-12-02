@@ -153,7 +153,8 @@ export const dailySpend = (balances: BalanceRow[], funds: Fund[]): Map<string, n
  */
 export const orderValue = (o: Order, s: Settings = DEFAULT_SETTINGS, prices: Record<string, number> = {}): number => {
   const cod = num(o.codAmount), adv = num((o as any).advancePaid);
-  if (cod + adv > 0) return o.paymentType === 'COD' && adv === 0 ? cod + s.default_advance : cod + adv;
+  if (cod + adv > 0) return o.paymentType === 'COD' && adv === 0 && !/WEB:1/.test(o.notes || '') ? cod + s.default_advance : cod + adv;
+  if (/REBOOK:/.test(o.notes || '')) return 0; // resent free or for the shipping charge only
   if (o.paymentType !== 'Prepaid') return 0;
   const name = (o.item?.productName || '').trim().toLowerCase().replace(/\s+/g, ' ');
   const qty = Math.max(1, num(o.item?.quantity) || 1);

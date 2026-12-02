@@ -86,7 +86,7 @@ Deno.serve(async (req) => {
     state: STATES[String(b.state || '').toUpperCase()] || b.state || '',
     pincode: b.postcode || '',
     payment_type: cod ? 'COD' : 'Prepaid',
-    cod_amount: total,
+    cod_amount: cod ? total : 0,
     courier: 'India Post',
     product_name: names,
     product_id: '',
