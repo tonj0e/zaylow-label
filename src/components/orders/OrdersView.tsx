@@ -4,6 +4,8 @@ import { Printer, FileDown, Trash2, ChevronLeft, ChevronRight, Download, Award, 
 import { TrackingModal } from './TrackingModal';
 import { TrackingScannerModal } from './TrackingScannerModal';
 import { OrderEditModal } from './OrderEditModal';
+import { Scanner } from '../warehouse/Scanner';
+import { DataService } from '../../services/dataService';
 import type { OrderChanges } from './OrderEditModal';
 import { useLabelDownload } from '../../hooks/useLabelDownload';
 import { STATUS_DOT, STATUS_ORDER } from './orderUi';
@@ -58,6 +60,9 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
   const [courierFilter, setCourierFilter] = useState('ALL');
   const [paymentFilter, setPaymentFilter] = useState('ALL');
   const [sourceFilter, setSourceFilter] = useState('ALL');
+  const [scanFirst, setScanFirst] = useState(false);
+  const [scanOrder, setScanOrder] = useState<Order | null>(null);
+  const needsScan = (o: Order) => /WEB:1/.test(o.notes || '') && !o.cartonId;
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(1);
 
@@ -323,7 +328,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                     </div>
 
                     <div className="order-8 lg:order-8 w-full lg:w-auto flex items-center justify-end gap-1.5">
-                      <button onClick={() => onNavigateToGenerator(o)} className="k-btn k-btn-outline-green px-4 h-9 text-xs" title="Open the label to print"><Printer className="w-4 h-4" /> Print</button>
+                      <button onClick={() => { if (needsScan(o)) { setScanFirst(true); setEditOrder(o); } else onNavigateToGenerator(o); }} className="k-btn k-btn-outline-green px-4 h-9 text-xs" title={needsScan(o) ? 'Check the address, scan the product, then print' : 'Open the label to print'}><Printer className="w-4 h-4" /> Print</button>
                       <IconBtn label="Edit customer or address" onClick={() => setEditOrder(o)}><Pencil className="w-4 h-4" /></IconBtn>
                       <IconBtn label="Download label as PNG" onClick={() => download(o)} disabled={downloadingId === o.id}><Download className="w-4 h-4" /></IconBtn>
                       {onNavigateToWarrantyCard && <IconBtn label="Print 1-year warranty card" onClick={() => onNavigateToWarrantyCard(o)}><Award className="w-4 h-4" /></IconBtn>}
@@ -361,13 +366,28 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
       {editOrder && (
         <OrderEditModal
           order={editOrder}
-          onClose={() => setEditOrder(null)}
+          onClose={() => { setEditOrder(null); setScanFirst(false); }}
+          scanNext={scanFirst}
           onSave={async (changes) => {
             const ok = await onEditOrder(editOrder.id, changes);
             if (ok) setEditedId(editOrder.id);
             return ok;
           }}
-          onSavedAndPrint={(updated) => onNavigateToGenerator(updated)}
+          onSavedAndPrint={(updated) => { if (scanFirst) setScanOrder(updated); else onNavigateToGenerator(updated); }}
+        />
+      )}
+
+      {scanOrder && (
+        <Scanner
+          isOpen
+          order={scanOrder}
+          onClose={() => setScanOrder(null)}
+          onConfirm={async (_id, productId, cartonId) => {
+            const o = scanOrder;
+            await DataService.setScanIds(o.id, productId, cartonId);
+            setScanOrder(null);
+            onNavigateToGenerator({ ...o, productId, cartonId });
+          }}
         />
       )}
 

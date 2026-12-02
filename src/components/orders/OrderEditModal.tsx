@@ -17,6 +17,8 @@ interface Props {
   onSave: (changes: OrderChanges) => Promise<boolean>;
   /** Called after a successful "Save and print label" with the order as it now reads. */
   onSavedAndPrint: (updated: Order) => void;
+  /** Website order not scanned yet: the print button first leads to the product scan. */
+  scanNext?: boolean;
 }
 
 const WARRANTY_CHOICES: [string, string][] = [['0', 'No warranty'], ['3', '3 days'], ['30', '1 month'], ['180', '6 months'], ['365', '1 year']];
@@ -45,7 +47,7 @@ const Field: React.FC<{ label: string; error?: string; className?: string; child
   </label>
 );
 
-export const OrderEditModal: React.FC<Props> = ({ order, onClose, onSave, onSavedAndPrint }) => {
+export const OrderEditModal: React.FC<Props> = ({ order, onClose, onSave, onSavedAndPrint, scanNext }) => {
   const [f, setF] = useState({
     name: order.customer.name,
     phone: order.customer.phone,
@@ -194,7 +196,7 @@ export const OrderEditModal: React.FC<Props> = ({ order, onClose, onSave, onSave
             {saving === 'save' ? <><Loader2 className="w-4 h-4 animate-spin" /> Saving…</> : 'Save changes'}
           </button>
           <button type="button" onClick={() => submit(true)} disabled={!valid || !!saving} className="k-btn k-btn-lime px-6 py-3 text-sm" style={{ boxShadow: valid ? '0 10px 28px -10px var(--lime)' : undefined }}>
-            {saving === 'print' ? <><Loader2 className="w-4 h-4 animate-spin" /> Saving…</> : <><Printer className="w-4 h-4" /> Save and print label</>}
+            {saving === 'print' ? <><Loader2 className="w-4 h-4 animate-spin" /> Saving…</> : <><Printer className="w-4 h-4" /> {scanNext ? 'Save and scan product' : 'Save and print label'}</>}
           </button>
         </div>
       </form>

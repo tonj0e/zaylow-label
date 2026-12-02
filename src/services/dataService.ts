@@ -395,6 +395,18 @@ export class DataService {
    * Edit the customer, address, courier and payment details of an order.
    * The product, quantity, carton and stock reservation are left exactly as they were.
    */
+  /** Saves the scanned carton and product on an order that already exists (website orders are scanned after they arrive). */
+  static async setScanIds(id: string, productId: string, cartonId: string): Promise<boolean> {
+    const { data: rows, error } = await anySupabase.from('orders').select('remarks').eq('inventory_id', id).limit(1);
+    if (error || !rows || rows.length === 0) return false;
+    let r: string = rows[0].remarks || '';
+    r = r.replace(/\s*CTN:[^\s|]+/g, '').replace(/\s*PRD:[^\s|]+/g, '');
+    const tokens = ` CTN:${String(cartonId).replace(/\s+/g, '')} PRD:${String(productId).replace(/\s+/g, '')}`;
+    r = /QTY:\d+(?: ADV:\d+)?/.test(r) ? r.replace(/(QTY:\d+(?: ADV:\d+)?)/, `$1${tokens}`) : `${r}${tokens}`;
+    const { error: upErr } = await anySupabase.from('orders').update({ remarks: r }).eq('inventory_id', id);
+    return !upErr;
+  }
+
   static async updateOrderDetails(id: string, d: {
     name: string; phone: string; addressLine: string; landmark: string; city: string; district: string;
     state: string; pinCode: string; courier: string; paymentType: 'COD' | 'Prepaid';

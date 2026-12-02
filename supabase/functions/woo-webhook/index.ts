@@ -16,6 +16,32 @@ async function validSignature(body: string, signature: string | null, secret: st
   return expected === signature;
 }
 
+const STATES: Record<string, string> = {
+  AP: 'Andhra Pradesh', AR: 'Arunachal Pradesh', AS: 'Assam', BR: 'Bihar', CT: 'Chhattisgarh', CG: 'Chhattisgarh', GA: 'Goa', GJ: 'Gujarat',
+  HR: 'Haryana', HP: 'Himachal Pradesh', JK: 'Jammu and Kashmir', JH: 'Jharkhand', KA: 'Karnataka', KL: 'Kerala', MP: 'Madhya Pradesh',
+  MH: 'Maharashtra', MN: 'Manipur', ML: 'Meghalaya', MZ: 'Mizoram', NL: 'Nagaland', OD: 'Odisha', OR: 'Odisha', PB: 'Punjab', RJ: 'Rajasthan',
+  SK: 'Sikkim', TN: 'Tamil Nadu', TS: 'Telangana', TG: 'Telangana', TR: 'Tripura', UK: 'Uttarakhand', UP: 'Uttar Pradesh', UT: 'Uttarakhand',
+  WB: 'West Bengal', AN: 'Andaman and Nicobar Islands', CH: 'Chandigarh', DN: 'Dadra and Nagar Haveli and Daman and Diu', DD: 'Dadra and Nagar Haveli and Daman and Diu',
+  DL: 'Delhi', LA: 'Ladakh', LD: 'Lakshadweep', PY: 'Puducherry',
+};
+
+const words = (t: string) => t.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((w) => w.length > 1);
+
+/** The website's product name rarely equals the stock name: pick the stock product that shares the most words. */
+async function stockName(supabase: any, siteName: string): Promise<string> {
+  const { data } = await supabase.from('inventory_items').select('product_name').limit(5000);
+  const names = [...new Set((data || []).map((r: any) => r.product_name).filter(Boolean))] as string[];
+  const want = new Set(words(siteName));
+  let best = ''; let bestScore = 0;
+  for (const n of names) {
+    const w = words(n);
+    const hit = w.filter((x) => want.has(x)).length;
+    const score = hit / Math.max(w.length, want.size);
+    if (hit >= 2 && score > bestScore) { best = n; bestScore = score; }
+  }
+  return best || siteName;
+}
+
 Deno.serve(async (req) => {
   const raw = await req.text();
   const secret = Deno.env.get('WOO_WEBHOOK_SECRET') || '';
@@ -41,7 +67,7 @@ Deno.serve(async (req) => {
   const b = o.shipping?.address_1 ? o.shipping : o.billing || {};
   const items: any[] = o.line_items || [];
   const qty = items.reduce((n, i) => n + (Number(i.quantity) || 0), 0) || 1;
-  const names = items.map((i) => (i.quantity > 1 ? `${i.name} x${i.quantity}` : i.name)).join(', ') || 'Website order';
+  const names = await stockName(supabase, items[0]?.name || 'Website order');
   const total = Math.round(parseFloat(o.total || '0'));
   const cod = o.payment_method === 'cod';
   const note = (o.customer_note || '').replace(/[\r\n|]+/g, ' ').trim();
@@ -57,7 +83,7 @@ Deno.serve(async (req) => {
     mobile: (o.billing?.phone || b.phone || '').replace(/\D/g, '').slice(-10),
     house_name: `${b.address_1 || ''} ${b.address_2 || ''}`.trim(),
     city: b.city || '',
-    state: b.state || '',
+    state: STATES[String(b.state || '').toUpperCase()] || b.state || '',
     pincode: b.postcode || '',
     payment_type: cod ? 'COD' : 'Prepaid',
     cod_amount: total,
