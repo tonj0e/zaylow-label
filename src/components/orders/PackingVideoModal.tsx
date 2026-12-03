@@ -3,6 +3,7 @@ import { X, Video, Square, Circle, Upload, MessageCircle, Loader2, RotateCcw } f
 import type { Order } from '../../types';
 import { DriveService, driveLink } from '../../services/driveService';
 import { DataService } from '../../services/dataService';
+import { VideoCache } from '../../services/videoCache';
 
 interface Props {
   order: Order;
@@ -11,7 +12,7 @@ interface Props {
   onSaved: (orderId: string, fileId: string) => void;
 }
 
-const pickMime = () => ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((m) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m)) || '';
+const pickMime = () => ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4;codecs=avc1', 'video/mp4;codecs=h264', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find((m) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m)) || '';
 
 /** Records the packing of one parcel, keeps it small, saves it to Google Drive and can send the link on WhatsApp. */
 export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose, onSaved }) => {
@@ -35,6 +36,7 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose,
 
   useEffect(() => {
     void DriveService.getClientId().then(setClientId);
+    if (existingId) void VideoCache.get(order.id).then((b) => { if (b) { setBlob(b); setPreviewUrl(URL.createObjectURL(b)); } });
     return () => { stopStream(); window.clearInterval(timer.current); };
   }, []);
 
@@ -62,13 +64,13 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose,
     if (!streamRef.current && !(await startCamera())) return;
     const mime = pickMime();
     chunks.current = [];
-    const rec = new MediaRecorder(streamRef.current!, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 700_000, audioBitsPerSecond: 48_000 });
+    const rec = new MediaRecorder(streamRef.current!, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 800_000 });
     rec.ondataavailable = (e) => { if (e.data.size) chunks.current.push(e.data); };
     rec.onstop = () => {
       const b = new Blob(chunks.current, { type: rec.mimeType || 'video/webm' });
-      setBlob(b); setPreviewUrl(URL.createObjectURL(b)); setPhase('review'); stopStream();
+      setBlob(b); setPreviewUrl(URL.createObjectURL(b)); setPhase('review'); stopStream(); void VideoCache.put(order.id, b);
     };
-    rec.start(1000);
+    rec.start();
     recRef.current = rec;
     setSeconds(0); setPhase('recording');
     timer.current = window.setInterval(() => setSeconds((s) => s + 1), 1000);
@@ -139,7 +141,9 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose,
 
         <div className="mt-4 rounded-2xl overflow-hidden bg-black aspect-[4/3] max-h-[45vh] relative flex items-center justify-center">
           {phase === 'review' && previewUrl ? (
-            <video key="review" src={previewUrl} controls playsInline className="w-full h-full object-contain" />
+            <video key="review" src={previewUrl + '#t=0.05'} controls playsInline preload="metadata" className="w-full h-full object-contain" />
+          ) : phase === 'done' && previewUrl ? (
+            <video key="saved" src={previewUrl + '#t=0.05'} controls playsInline preload="metadata" className="w-full h-full object-contain" />
           ) : phase === 'done' && fileId ? (
             <a href={driveLink(fileId)} target="_blank" rel="noreferrer" className="text-white text-sm underline px-6 text-center">Video saved. Tap to watch it.</a>
           ) : (
@@ -163,8 +167,9 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose,
           {phase === 'idle' && <button onClick={start} className="k-btn k-btn-lime px-5 py-3 text-sm flex-1"><Circle className="w-4 h-4 fill-current" /> Record</button>}
           {phase === 'recording' && <button onClick={stop} className="k-btn px-5 py-3 text-sm flex-1 text-white" style={{ background: 'var(--bad)' }}><Square className="w-4 h-4 fill-current" /> Stop</button>}
           {phase === 'review' && <>
-            <button onClick={again} className="k-btn k-btn-ghost px-4 py-3 text-sm"><RotateCcw className="w-4 h-4" /> Record again</button>
-            <button onClick={save} className="k-btn k-btn-lime px-5 py-3 text-sm flex-1"><Upload className="w-4 h-4" /> Save to Google Drive</button>
+            <button onClick={sendWhatsApp} disabled={sending} className="k-btn k-btn-lime px-5 py-3 text-sm w-full disabled:opacity-60">{sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageCircle className="w-4 h-4" />} Send video on WhatsApp</button>
+            <button onClick={again} className="k-btn k-btn-ghost px-4 py-3 text-sm flex-1"><RotateCcw className="w-4 h-4" /> Record again</button>
+            <button onClick={save} className="k-btn k-btn-ghost px-4 py-3 text-sm flex-1"><Upload className="w-4 h-4" /> Save to Drive</button>
           </>}
           {phase === 'saving' && <button disabled className="k-btn k-btn-lime px-5 py-3 text-sm flex-1 opacity-70"><Loader2 className="w-4 h-4 animate-spin" /> Saving to Drive...</button>}
           {phase === 'done' && <>
