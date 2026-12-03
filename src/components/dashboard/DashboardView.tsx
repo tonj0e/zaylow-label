@@ -460,7 +460,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       const map = new Map(rows.map((r) => [r.key, r]));
       live.forEach((o) => {
         const r = map.get(dayKey(new Date(o.createdAt)));
-        if (r) { r.orders += 1; r.sales += orderValue(o); if (o.paymentType === 'COD') r.cod += o.codAmount; }
+        if (r) { r.orders += 1; r.sales += Math.max(0, orderValue(o)); if (o.paymentType === 'COD') r.cod += Math.max(0, o.codAmount || 0); }
       });
       return rows;
     };
