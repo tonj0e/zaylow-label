@@ -1,0 +1,146 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { X, Video, Square, Circle, Upload, MessageCircle, Loader2, RotateCcw } from 'lucide-react';
+import type { Order } from '../../types';
+import { DriveService, driveLink } from '../../services/driveService';
+import { DataService } from '../../services/dataService';
+
+interface Props {
+  order: Order;
+  existingId?: string;
+  onClose: () => void;
+  onSaved: (orderId: string, fileId: string) => void;
+}
+
+const pickMime = () => ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find((m) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m)) || '';
+
+/** Records the packing of one parcel, keeps it small, saves it to Google Drive and can send the link on WhatsApp. */
+export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose, onSaved }) => {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const recRef = useRef<MediaRecorder | null>(null);
+  const chunks = useRef<Blob[]>([]);
+  const timer = useRef<number | undefined>(undefined);
+  const [phase, setPhase] = useState<'idle' | 'recording' | 'review' | 'saving' | 'done'>(existingId ? 'done' : 'idle');
+  const [blob, setBlob] = useState<Blob | null>(null);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [seconds, setSeconds] = useState(0);
+  const [error, setError] = useState('');
+  const [fileId, setFileId] = useState(existingId || '');
+  const [clientId, setClientId] = useState('');
+  const [needId, setNeedId] = useState(false);
+
+  const stopStream = () => { streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null; };
+
+  useEffect(() => {
+    void DriveService.getClientId().then(setClientId);
+    return () => { stopStream(); window.clearInterval(timer.current); };
+  }, []);
+
+  const startCamera = async () => {
+    setError('');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 854 }, height: { ideal: 480 } }, audio: true });
+      streamRef.current = stream;
+      if (videoRef.current) { videoRef.current.srcObject = stream; videoRef.current.muted = true; void videoRef.current.play(); }
+      return true;
+    } catch {
+      setError('The camera did not open. Allow camera and microphone for this site, then try again.');
+      return false;
+    }
+  };
+
+  const start = async () => {
+    if (!streamRef.current && !(await startCamera())) return;
+    const mime = pickMime();
+    chunks.current = [];
+    const rec = new MediaRecorder(streamRef.current!, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 700_000, audioBitsPerSecond: 48_000 });
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.current.push(e.data); };
+    rec.onstop = () => {
+      const b = new Blob(chunks.current, { type: rec.mimeType || 'video/webm' });
+      setBlob(b); setPreviewUrl(URL.createObjectURL(b)); setPhase('review'); stopStream();
+    };
+    rec.start(1000);
+    recRef.current = rec;
+    setSeconds(0); setPhase('recording');
+    timer.current = window.setInterval(() => setSeconds((s) => s + 1), 1000);
+  };
+
+  const stop = () => { window.clearInterval(timer.current); recRef.current?.stop(); };
+  const again = () => { setBlob(null); setPreviewUrl(''); setPhase('idle'); void startCamera(); };
+
+  const save = async () => {
+    if (!blob) return;
+    if (!clientId.trim()) { setNeedId(true); return; }
+    setPhase('saving'); setError('');
+    try {
+      const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
+      const id = await DriveService.upload(clientId.trim(), blob, `${order.id} - ${order.customer.name}.${ext}`);
+      await DataService.setPackingVideo(order.id, id);
+      setFileId(id); onSaved(order.id, id); setPhase('done');
+    } catch (e: any) {
+      setError(e?.message || 'Could not save the video.'); setPhase('review');
+    }
+  };
+
+  const saveClientId = async () => { await DriveService.setClientId(clientId); setNeedId(false); void save(); };
+
+  const sendWhatsApp = () => {
+    const phone = (order.customer.phone || '').replace(/\D/g, '');
+    const wa = phone.length === 10 ? '91' + phone : phone;
+    const track = order.trackingNumber ? `\nTracking number: ${order.trackingNumber.toUpperCase()}` : '';
+    const msg = `Hello ${order.customer.name}, this is the video of your ZAYLOW order being packed:\n${driveLink(fileId)}${track}\n\nThank you for shopping with us!`;
+    window.open('https://wa.me/' + wa + '?text=' + encodeURIComponent(msg), '_blank');
+  };
+
+  const mm = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
+  return (
+    <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4" onClick={onClose}>
+      <div className="k-card w-full sm:max-w-md p-5 max-h-[95vh] overflow-y-auto" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Packing video">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="text-lg font-bold k-display flex items-center gap-2"><Video className="w-5 h-5 k-lime-text" /> Packing video</h3>
+            <p className="text-sm k-muted truncate">{order.customer.name} · <span className="font-mono">{order.id}</span></p>
+          </div>
+          <button onClick={onClose} aria-label="Close" className="k-btn k-btn-ghost w-9 h-9"><X className="w-4 h-4" /></button>
+        </div>
+
+        <div className="mt-4 rounded-2xl overflow-hidden bg-black aspect-[4/3] max-h-[45vh] relative flex items-center justify-center">
+          {phase === 'review' && previewUrl ? (
+            <video src={previewUrl} controls playsInline className="w-full h-full object-contain" />
+          ) : phase === 'done' && fileId ? (
+            <a href={driveLink(fileId)} target="_blank" rel="noreferrer" className="text-white text-sm underline px-6 text-center">Saved in Google Drive. Tap to watch it.</a>
+          ) : (
+            <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
+          )}
+          {phase === 'recording' && <span className="absolute top-3 left-3 flex items-center gap-2 rounded-full bg-black/60 text-white text-xs font-semibold px-3 py-1"><Circle className="w-3 h-3 fill-red-500 text-red-500 animate-pulse" /> {mm}</span>}
+          {phase === 'idle' && !streamRef.current && <p className="absolute text-white/80 text-sm px-6 text-center">Press Record, then pack the parcel in front of the camera.</p>}
+        </div>
+
+        {error && <p className="mt-3 text-sm k-bad">{error}</p>}
+
+        {needId && (
+          <div className="mt-3 rounded-xl k-card2 p-3 space-y-2">
+            <p className="text-sm">Paste the Google client ID once. It is saved for every phone and computer.</p>
+            <input value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="1234-abc.apps.googleusercontent.com" className="w-full rounded-lg k-card px-3 py-2 text-sm" />
+            <button onClick={saveClientId} disabled={!clientId.trim()} className="k-btn k-btn-lime px-4 py-2 text-sm disabled:opacity-40">Save and upload</button>
+          </div>
+        )}
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          {phase === 'idle' && <button onClick={start} className="k-btn k-btn-lime px-5 py-3 text-sm flex-1"><Circle className="w-4 h-4 fill-current" /> Record</button>}
+          {phase === 'recording' && <button onClick={stop} className="k-btn px-5 py-3 text-sm flex-1 text-white" style={{ background: 'var(--bad)' }}><Square className="w-4 h-4 fill-current" /> Stop</button>}
+          {phase === 'review' && <>
+            <button onClick={again} className="k-btn k-btn-ghost px-4 py-3 text-sm"><RotateCcw className="w-4 h-4" /> Record again</button>
+            <button onClick={save} className="k-btn k-btn-lime px-5 py-3 text-sm flex-1"><Upload className="w-4 h-4" /> Save to Google Drive</button>
+          </>}
+          {phase === 'saving' && <button disabled className="k-btn k-btn-lime px-5 py-3 text-sm flex-1 opacity-70"><Loader2 className="w-4 h-4 animate-spin" /> Saving to Drive...</button>}
+          {phase === 'done' && <>
+            <button onClick={() => { setPhase('idle'); setFileId(''); void startCamera(); }} className="k-btn k-btn-ghost px-4 py-3 text-sm"><RotateCcw className="w-4 h-4" /> Record new</button>
+            <button onClick={sendWhatsApp} className="k-btn k-btn-lime px-5 py-3 text-sm flex-1"><MessageCircle className="w-4 h-4" /> Send on WhatsApp</button>
+          </>}
+        </div>
+      </div>
+    </div>
+  );
+};

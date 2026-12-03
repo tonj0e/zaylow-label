@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import type { Order, OrderStatus, CompanySettings } from '../../types';
-import { Printer, FileDown, Trash2, ChevronLeft, ChevronRight, Download, Award, ScanLine, CheckCircle2, X, ListPlus, Pencil, CalendarDays, PackageCheck, Truck } from 'lucide-react';
+import { PackingVideoModal } from './PackingVideoModal';
+import { Printer, FileDown, Trash2, ChevronLeft, ChevronRight, Download, Award, ScanLine, CheckCircle2, Video, X, ListPlus, Pencil, CalendarDays, PackageCheck, Truck } from 'lucide-react';
 import { TrackingModal } from './TrackingModal';
 import { TrackingScannerModal } from './TrackingScannerModal';
 import { OrderEditModal } from './OrderEditModal';
@@ -62,6 +63,9 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
   const [sourceFilter, setSourceFilter] = useState('ALL');
   const [scanFirst, setScanFirst] = useState(false);
   const [scanOrder, setScanOrder] = useState<Order | null>(null);
+  const [videoOrder, setVideoOrder] = useState<Order | null>(null);
+  const [savedVideos, setSavedVideos] = useState<Record<string, string>>({});
+  const videoOf = (o: Order) => savedVideos[o.id] || (o.notes || '').match(/PKV:([^\s|]+)/)?.[1] || '';
   const needsScan = (o: Order) => /WEB:1/.test(o.notes || '') && !o.cartonId;
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(1);
@@ -329,6 +333,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
 
                     <div className="order-8 lg:order-8 w-full lg:w-auto flex items-center justify-end gap-1.5">
                       <button onClick={() => { if (needsScan(o)) { setScanFirst(true); setEditOrder(o); } else onNavigateToGenerator(o); }} className="k-btn k-btn-outline-green px-4 h-9 text-xs" title={needsScan(o) ? 'Check the address, scan the product, then print' : 'Open the label to print'}><Printer className="w-4 h-4" /> Print</button>
+                      <IconBtn label={videoOf(o) ? 'Packing video saved. Open it' : 'Record the packing video'} onClick={() => setVideoOrder(o)}><Video className="w-4 h-4" style={videoOf(o) ? { color: 'var(--lime)' } : undefined} /></IconBtn>
                       <IconBtn label="Edit customer or address" onClick={() => setEditOrder(o)}><Pencil className="w-4 h-4" /></IconBtn>
                       <IconBtn label="Download label as PNG" onClick={() => download(o)} disabled={downloadingId === o.id}><Download className="w-4 h-4" /></IconBtn>
                       {onNavigateToWarrantyCard && <IconBtn label="Print 1-year warranty card" onClick={() => onNavigateToWarrantyCard(o)}><Award className="w-4 h-4" /></IconBtn>}
@@ -375,6 +380,10 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
           }}
           onSavedAndPrint={(updated) => { if (scanFirst) setScanOrder(updated); else onNavigateToGenerator(updated); }}
         />
+      )}
+
+      {videoOrder && (
+        <PackingVideoModal order={videoOrder} existingId={videoOf(videoOrder) || undefined} onClose={() => setVideoOrder(null)} onSaved={(id, f) => setSavedVideos((v) => ({ ...v, [id]: f }))} />
       )}
 
       {scanOrder && (

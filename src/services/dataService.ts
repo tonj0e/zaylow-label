@@ -407,6 +407,15 @@ export class DataService {
     return !upErr;
   }
 
+  /** Saves the Google Drive id of the packing video on an order (PKV:id in remarks). */
+  static async setPackingVideo(id: string, fileId: string): Promise<boolean> {
+    const { data: rows, error } = await anySupabase.from('orders').select('remarks').eq('inventory_id', id).limit(1);
+    if (error || !rows || rows.length === 0) return false;
+    const base = String(rows[0].remarks || '').replace(/\s*PKV:[^\s|]+/g, '').trim();
+    const { error: upErr } = await anySupabase.from('orders').update({ remarks: `${base} | PKV:${fileId}`.trim() }).eq('inventory_id', id);
+    return !upErr;
+  }
+
   static async updateOrderDetails(id: string, d: {
     name: string; phone: string; addressLine: string; landmark: string; city: string; district: string;
     state: string; pinCode: string; courier: string; paymentType: 'COD' | 'Prepaid';

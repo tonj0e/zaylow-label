@@ -29,6 +29,9 @@ export const buildRemarks = (existing: string | null | undefined, e: RemarkEdits
   const cardPrinted = pick(/WCP:(\d{4}-\d{2}-\d{2})/);
   if (cardPrinted) tokens += ` | WCP:${cardPrinted}`;
 
+  const video = pick(/PKV:([^\s|]+)/);
+  if (video) tokens += ` | PKV:${video}`;
+
   const notes = e.notes.trim();
   return notes ? `${notes} ${tokens}` : tokens;
 };
