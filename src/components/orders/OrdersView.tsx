@@ -70,6 +70,8 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
   const [scanOrder, setScanOrder] = useState<Order | null>(null);
   const [videoOrder, setVideoOrder] = useState<Order | null>(null);
   const [savedVideos, setSavedVideos] = useState<Record<string, string>>({});
+  const [sentVideos, setSentVideos] = useState<Record<string, string | null>>({});
+  const sentOf = (o: Order) => (o.id in sentVideos ? sentVideos[o.id] || '' : (o.notes || '').match(/PKS:(\d{4}-\d{2}-\d{2})/)?.[1] || '');
   const videoOf = (o: Order) => savedVideos[o.id] || (o.notes || '').match(/PKV:([^\s|]+)/)?.[1] || '';
   const needsScan = (o: Order) => /WEB:1/.test(o.notes || '') && !o.cartonId;
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -307,6 +309,9 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                     <div className="order-2 lg:order-2 flex-1 lg:flex-none min-w-0">
                       <p className="font-mono font-bold text-sm">{o.id}</p>
                       <p className="text-xs k-muted">{new Date(o.createdAt).toLocaleDateString('en-IN')}</p>
+                      {(videoOf(o) || sentOf(o)) && (sentOf(o)
+                        ? <span className="inline-block mt-1 mr-1 text-[11px] font-bold rounded-full px-2 py-0.5" style={{ background: 'color-mix(in srgb, var(--lime) 24%, var(--card2))' }}>Video sent ✓</span>
+                        : <span className="inline-block mt-1 mr-1 text-[11px] font-bold rounded-full px-2 py-0.5" style={{ background: 'color-mix(in srgb, #f5a623 22%, var(--card2))' }}>Video not sent</span>)}
                       {/HOLD:/.test(o.notes || '') && <span className="inline-block mt-1 text-[11px] font-bold rounded-full px-2 py-0.5" style={{ background: 'color-mix(in srgb, #f5a623 22%, var(--card2))' }}>Pre-booked, not paid</span>}
                     </div>
 
@@ -342,7 +347,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                     <div className="order-8 lg:order-8 w-full lg:w-auto flex items-center justify-end gap-1.5">
                       {/HOLD:/.test(o.notes || '') && onMarkPaid && <button onClick={() => { void onMarkPaid(o.id); }} className="k-btn k-btn-lime px-4 h-9 text-xs" title="The customer paid: make it a normal order dated today">Paid</button>}
                       <button onClick={() => { if (needsScan(o)) { setScanFirst(true); setEditOrder(o); } else onNavigateToGenerator(o); }} className="k-btn k-btn-outline-green px-4 h-9 text-xs" title={needsScan(o) ? 'Check the address, scan the product, then print' : 'Open the label to print'}><Printer className="w-4 h-4" /> Print</button>
-                      <IconBtn label={videoOf(o) ? 'Packing video saved. Open it' : 'Record the packing video'} onClick={() => setVideoOrder(o)}><Video className="w-4 h-4" style={videoOf(o) ? { color: 'var(--lime)' } : undefined} /></IconBtn>
+                      <IconBtn label={sentOf(o) ? 'Packing video sent. Open it' : videoOf(o) ? 'Packing video saved, not sent yet' : 'Record the packing video'} onClick={() => setVideoOrder(o)}><Video className="w-4 h-4" style={sentOf(o) ? { color: 'var(--lime)' } : videoOf(o) ? { color: '#f5a623' } : undefined} /></IconBtn>
                       <IconBtn label="Edit customer or address" onClick={() => setEditOrder(o)}><Pencil className="w-4 h-4" /></IconBtn>
                       <IconBtn label="Download label as PNG" onClick={() => download(o)} disabled={downloadingId === o.id}><Download className="w-4 h-4" /></IconBtn>
                       {onNavigateToWarrantyCard && <IconBtn label="Print 1-year warranty card" onClick={() => onNavigateToWarrantyCard(o)}><Award className="w-4 h-4" /></IconBtn>}
@@ -392,7 +397,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
       )}
 
       {videoOrder && (
-        <PackingVideoModal order={videoOrder} existingId={videoOf(videoOrder) || undefined} onClose={() => setVideoOrder(null)} onSaved={(id, f) => setSavedVideos((v) => ({ ...v, [id]: f }))} />
+        <PackingVideoModal order={videoOrder} existingId={videoOf(videoOrder) || undefined} sentOn={sentOf(videoOrder) || undefined} onClose={() => setVideoOrder(null)} onSaved={(id, f) => setSavedVideos((v) => ({ ...v, [id]: f }))} onSent={(id, day) => setSentVideos((v) => ({ ...v, [id]: day }))} />
       )}
 
       {scanOrder && (

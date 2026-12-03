@@ -416,6 +416,15 @@ export class DataService {
     return !upErr;
   }
 
+  /** Marks the packing video as sent to the customer (PKS:day in remarks), or clears it when day is null. */
+  static async setVideoSent(id: string, day: string | null): Promise<boolean> {
+    const { data: rows, error } = await anySupabase.from('orders').select('remarks').eq('inventory_id', id).limit(1);
+    if (error || !rows || rows.length === 0) return false;
+    const base = String(rows[0].remarks || '').replace(/\s*\|\s*PKS:[^\s|]+/g, '').trim();
+    const { error: upErr } = await anySupabase.from('orders').update({ remarks: day ? `${base} | PKS:${day}` : base }).eq('inventory_id', id);
+    return !upErr;
+  }
+
   /** The customer paid a pre-booked order: the HOLD tag goes and the order counts from today. */
   static async markPaid(id: string): Promise<boolean> {
     const { data: rows, error } = await anySupabase.from('orders').select('remarks').eq('inventory_id', id).limit(1);

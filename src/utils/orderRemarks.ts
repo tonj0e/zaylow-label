@@ -32,6 +32,9 @@ export const buildRemarks = (existing: string | null | undefined, e: RemarkEdits
   const video = pick(/PKV:([^\s|]+)/);
   if (video) tokens += ` | PKV:${video}`;
 
+  const sentOn = pick(/PKS:(\d{4}-\d{2}-\d{2})/);
+  if (sentOn) tokens += ` | PKS:${sentOn}`;
+
   const notes = e.notes.trim();
   return notes ? `${notes} ${tokens}` : tokens;
 };
