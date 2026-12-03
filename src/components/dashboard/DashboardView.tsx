@@ -28,6 +28,8 @@ import {
   Timer,
   Truck,
   Hourglass,
+  ChevronDown,
+  Check,
   X,
 } from 'lucide-react';
 
@@ -50,7 +52,7 @@ interface StockRow {
 }
 
 type Tab = 'overview' | 'sales' | 'stock';
-type Range = 'today' | 'yesterday' | '7' | '14' | '30' | '90' | '180' | 'custom';
+type Range = 'today' | 'yesterday' | '7' | '14' | '30' | '90' | '180' | 'thisMonth' | 'lastMonth' | 'dates' | 'custom';
 /** offset = days back from today the window ends; len = days in the window; text = how the period is named in sentences */
 const RANGES: Record<Range, { label: string; offset: number; len: number; text: string }> = {
   today: { label: 'Today', offset: 0, len: 1, text: 'today' },
@@ -60,7 +62,10 @@ const RANGES: Record<Range, { label: string; offset: number; len: number; text: 
   '30': { label: 'Last 30 days', offset: 0, len: 30, text: 'the last 30 days' },
   '90': { label: 'Last 3 months', offset: 0, len: 90, text: 'the last 3 months' },
   '180': { label: 'Last 6 months', offset: 0, len: 180, text: 'the last 6 months' },
-  custom: { label: 'Choose days...', offset: 0, len: 18, text: 'the chosen days' },
+  thisMonth: { label: 'This month', offset: 0, len: 1, text: 'this month' },
+  lastMonth: { label: 'Last month', offset: 0, len: 1, text: 'last month' },
+  dates: { label: 'Pick dates...', offset: 0, len: 1, text: 'the chosen dates' },
+  custom: { label: 'Last N days...', offset: 0, len: 18, text: 'the chosen days' },
 };
 
 const STATUS_DOT: Record<string, string> = {
@@ -331,7 +336,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [tab, setTab] = useState<Tab>('overview');
   const [range, setRange] = useState<Range>('30');
   const [customDays, setCustomDays] = useState(18);
-  const rangeDef = range === 'custom' ? { ...RANGES.custom, len: Math.max(1, Math.min(365, customDays || 1)), text: `the last ${Math.max(1, Math.min(365, customDays || 1))} days` } : RANGES[range];
+  const isoLocal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const [fromDate, setFromDate] = useState(() => isoLocal(new Date(Date.now() - 6 * 86400000)));
+  const [toDate, setToDate] = useState(() => isoLocal(new Date()));
+  const rangeDef = (() => {
+    const now = new Date(); const t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const dayNo = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
+    const nice = (ms: number) => new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    if (range === 'thisMonth') return { ...RANGES.thisMonth, offset: 0, len: t0.getDate() };
+    if (range === 'lastMonth') { const last = new Date(t0.getFullYear(), t0.getMonth(), 0); return { ...RANGES.lastMonth, offset: t0.getDate(), len: last.getDate() }; }
+    if (range === 'dates' && fromDate && toDate) {
+      let a = dayNo(fromDate), b = Math.min(dayNo(toDate), t0.getTime());
+      if (a > b) a = b;
+      const offset = Math.round((t0.getTime() - b) / 86400000);
+      const len = Math.max(1, Math.min(730, Math.round((b - a) / 86400000) + 1));
+      return { ...RANGES.dates, offset, len, text: a === b ? `${nice(a)}` : `${nice(a)} to ${nice(b)}` };
+    }
+    return null;
+  })() ?? (range === 'custom' ? { ...RANGES.custom, len: Math.max(1, Math.min(365, customDays || 1)), text: `the last ${Math.max(1, Math.min(365, customDays || 1))} days` } : RANGES[range]);
   const { offset: rOffset, len: rLen, text: rangeText } = rangeDef;
   const [costCtx, setCostCtx] = useState<{ s: Settings; t: Map<string, number>; p: Record<string, number> }>({ s: DEFAULT_SETTINGS, t: new Map(), p: {} });
   useEffect(() => {
@@ -591,12 +613,42 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     { id: 'stock', label: 'Stock health' },
   ];
 
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [draftFrom, setDraftFrom] = useState('');
+  const [draftTo, setDraftTo] = useState('');
+  const todayIso = isoLocal(new Date());
+  const [alignLeft, setAlignLeft] = useState(false);
+  const openMenu = (e: React.MouseEvent<HTMLElement>) => { const r = e.currentTarget.getBoundingClientRect(); setAlignLeft(r.right - 256 < 8); setDraftFrom(fromDate); setDraftTo(toDate); setMenuOpen(true); };
+  const presetKeys: Range[] = ['today', 'yesterday', 'thisMonth', 'lastMonth'];
   const rangeToggle = (
-    <span className="flex items-center gap-2">
-    <select aria-label="Period" value={range} onChange={(e) => setRange(e.target.value as Range)} className="rounded-full k-card2 px-3 py-1.5 text-xs font-semibold">
-      {(Object.keys(RANGES) as Range[]).map((r) => <option key={r} value={r}>{RANGES[r].label}</option>)}
-    </select>
-    {range === 'custom' && <label className="flex items-center gap-1.5 text-xs k-muted">Last <input aria-label="Number of days" type="number" min={1} max={365} value={customDays} onChange={(e) => setCustomDays(parseInt(e.target.value, 10) || 0)} className="w-16 rounded-lg k-card2 px-2 py-1 text-xs font-semibold" /> days</label>}
+    <span className="relative inline-block">
+      <button type="button" aria-label="Period" aria-haspopup="listbox" aria-expanded={menuOpen} onClick={(e) => (menuOpen ? setMenuOpen(false) : openMenu(e))} className="rounded-full k-card2 px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5">
+        {range === 'dates' ? rangeDef.text : range === 'custom' ? 'Last N days' : RANGES[range].label}
+        <ChevronDown className="w-3.5 h-3.5 k-muted" />
+      </button>
+      {menuOpen && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
+          <div role="listbox" className={`fixed left-4 right-4 top-20 z-50 sm:absolute sm:top-auto ${alignLeft ? 'sm:left-0 sm:right-auto' : 'sm:left-auto sm:right-0'} sm:mt-2 sm:w-64 max-h-[calc(100vh-10rem)] overflow-y-auto rounded-2xl p-2 shadow-xl border k-rule`} style={{ background: 'var(--card)' }}>
+            {presetKeys.map((r) => (
+              <button key={r} type="button" role="option" aria-selected={range === r} onClick={() => { setRange(r); setMenuOpen(false); }} className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm text-left hover:opacity-70">
+                {RANGES[r].label}
+                {range === r && <Check className="w-4 h-4" />}
+              </button>
+            ))}
+            <button type="button" role="option" aria-selected={range === 'dates'} onClick={() => { setDraftFrom(fromDate); setDraftTo(toDate); }} className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm text-left hover:opacity-70">
+              Custom date range
+              {range === 'dates' && <Check className="w-4 h-4" />}
+            </button>
+            <div className="border-t k-rule mt-1 pt-3 px-1 pb-1 space-y-2">
+              <input aria-label="From day" type="date" max={draftTo || todayIso} value={draftFrom} onChange={(e) => { setDraftFrom(e.target.value); if (draftTo && e.target.value > draftTo) setDraftTo(e.target.value); }} className="w-full rounded-xl k-card2 px-3 py-2.5 text-sm" />
+              <input aria-label="To day" type="date" min={draftFrom} max={todayIso} value={draftTo} onChange={(e) => setDraftTo(e.target.value)} className="w-full rounded-xl k-card2 px-3 py-2.5 text-sm" />
+              <button type="button" disabled={!draftFrom || !draftTo} onClick={() => { setFromDate(draftFrom); setToDate(draftTo); setRange('dates'); setMenuOpen(false); }} className="w-full rounded-full py-2.5 text-sm font-bold k-btn-lime disabled:opacity-40">Apply</button>
+            </div>
+          </div>
+        </>
+      )}
+      {range === 'custom' && <label className="flex items-center gap-1.5 text-xs k-muted mt-1">Last <input aria-label="Number of days" type="number" min={1} max={365} value={customDays} onChange={(e) => setCustomDays(parseInt(e.target.value, 10) || 0)} className="w-16 rounded-lg k-card2 px-2 py-1 text-xs font-semibold" /> days</label>}
     </span>
   );
 
