@@ -8,6 +8,8 @@ export interface OrderChanges {
   codAmount: number; advancePaid: number; notes: string;
   /** Warranty length in days. Left out when it was not changed. */
   warrantyDays?: number;
+  /** Day the order really came (YYYY-MM-DD). Left out when it was not changed. */
+  orderDate?: string;
 }
 
 interface Props {
@@ -29,6 +31,7 @@ const currentWarrantyDays = (o: Order) => {
 };
 
 const COURIERS = ['India Post', 'DTDC'];
+const isoDay = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 // The free-text note is whatever comes before the packed QTY:/ADV:/CTN: tokens.
 const notesOf = (raw?: string) => {
@@ -62,6 +65,7 @@ export const OrderEditModal: React.FC<Props> = ({ order, onClose, onSave, onSave
     codAmount: String(order.codAmount ?? 0),
     advancePaid: String(order.advancePaid ?? 0),
     notes: notesOf(order.notes),
+    orderDate: isoDay(order.createdAt),
     warranty: WARRANTY_CHOICES.some(([v]) => v === String(currentWarrantyDays(order))) ? String(currentWarrantyDays(order)) : 'custom',
     warrantyCustom: String(currentWarrantyDays(order) || ''),
   });
@@ -94,6 +98,7 @@ export const OrderEditModal: React.FC<Props> = ({ order, onClose, onSave, onSave
   const changes = (): OrderChanges => ({
     name: f.name, phone: f.phone, addressLine: f.addressLine, landmark: f.landmark, city: f.city, district: f.district, state: f.state, pinCode: f.pinCode, courier: f.courier, notes: f.notes,
     warrantyDays: warrantyChanged ? wantedWarranty : undefined,
+    orderDate: f.orderDate && f.orderDate !== isoDay(order.createdAt) ? f.orderDate : undefined,
     paymentType: f.paymentType,
     codAmount: Math.max(0, parseInt(f.codAmount) || 0),
     advancePaid: Math.max(0, parseInt(f.advancePaid) || 0),
@@ -184,6 +189,7 @@ export const OrderEditModal: React.FC<Props> = ({ order, onClose, onSave, onSave
               </Field>
               {f.warranty === 'custom' && <Field label="Warranty days"><input className="k-field" type="number" min="1" name="warrantyCustom" value={f.warrantyCustom} onChange={set} /></Field>}
             </div>
+            <Field label="Order date"><input className="k-field" type="date" name="orderDate" max={isoDay(new Date().toISOString())} value={f.orderDate} onChange={set} /></Field>
             <Field label="Note"><input className="k-field" name="notes" value={f.notes} onChange={set} placeholder="Optional" /></Field>
           </fieldset>
 

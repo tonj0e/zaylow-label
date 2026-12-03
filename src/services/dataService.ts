@@ -419,7 +419,7 @@ export class DataService {
   static async updateOrderDetails(id: string, d: {
     name: string; phone: string; addressLine: string; landmark: string; city: string; district: string;
     state: string; pinCode: string; courier: string; paymentType: 'COD' | 'Prepaid';
-    codAmount: number; advancePaid: number; notes: string; warrantyDays?: number;
+    codAmount: number; advancePaid: number; notes: string; warrantyDays?: number; orderDate?: string;
   }): Promise<boolean> {
     const { data: rows, error: readError } = await anySupabase.from('orders').select('*').eq('inventory_id', id).limit(1);
     if (readError || !rows || rows.length === 0) {
@@ -442,6 +442,13 @@ export class DataService {
       remarks: newRemarks,
     };
     if ('area' in row) update.area = ''; // the address now lives in one field
+    if (d.orderDate && /^\d{4}-\d{2}-\d{2}$/.test(d.orderDate)) {
+      // the order counts on the day it really came: local noon of that day
+      const [y, m, day] = d.orderDate.split('-').map(Number);
+      const when = new Date(y, m - 1, day, 12, 0, 0).toISOString();
+      update.created_at = when;
+      update.date = when;
+    }
     if (d.warrantyDays !== undefined) {
       if (d.warrantyDays > 0) {
         // keep the original start day (it moves to the delivery day when the parcel is delivered)
