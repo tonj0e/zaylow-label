@@ -79,6 +79,14 @@ export const DriveService = {
     });
     return file.id;
   },
+
+  /** Downloads a video this app saved earlier. */
+  async download(clientId: string, fileId: string): Promise<Blob> {
+    const at = await this.accessToken(clientId);
+    const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, { headers: { Authorization: `Bearer ${at}` } });
+    if (!res.ok) throw new Error('Could not get the video from Drive.');
+    return res.blob();
+  },
 };
 
 export const driveLink = (fileId: string) => `https://drive.google.com/file/d/${fileId}/view`;

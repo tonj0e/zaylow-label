@@ -11,7 +11,7 @@ interface Props {
   onSaved: (orderId: string, fileId: string) => void;
 }
 
-const pickMime = () => ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find((m) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m)) || '';
+const pickMime = () => ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((m) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m)) || '';
 
 /** Records the packing of one parcel, keeps it small, saves it to Google Drive and can send the link on WhatsApp. */
 export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose, onSaved }) => {
@@ -28,6 +28,7 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose,
   const [fileId, setFileId] = useState(existingId || '');
   const [clientId, setClientId] = useState('');
   const [needId, setNeedId] = useState(false);
+  const [sending, setSending] = useState(false);
 
   const stopStream = () => { streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null; };
 
@@ -84,12 +85,31 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose,
 
   const saveClientId = async () => { await DriveService.setClientId(clientId); setNeedId(false); void save(); };
 
-  const sendWhatsApp = () => {
+  const sendWhatsApp = async () => {
+    setError('');
     const phone = (order.customer.phone || '').replace(/\D/g, '');
     const wa = phone.length === 10 ? '91' + phone : phone;
     const track = order.trackingNumber ? `\nTracking number: ${order.trackingNumber.toUpperCase()}` : '';
-    const msg = `Hello ${order.customer.name}, this is the video of your ZAYLOW order being packed:\n${driveLink(fileId)}${track}\n\nThank you for shopping with us!`;
-    window.open('https://wa.me/' + wa + '?text=' + encodeURIComponent(msg), '_blank');
+    const msg = `Hello ${order.customer.name}, this is the video of your ZAYLOW order being packed.${track}\n\nThank you for shopping with us!`;
+    try {
+      let b = blob;
+      if (!b) { setSending(true); b = await DriveService.download(clientId.trim(), fileId); setBlob(b); }
+      const type = b.type || 'video/mp4';
+      const ext = type.includes('mp4') ? 'mp4' : 'webm';
+      const file = new File([b], `ZAYLOW packing ${order.id}.${ext}`, { type });
+      const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+      if (nav.canShare?.({ files: [file] })) {
+        await nav.share({ files: [file], text: msg });
+        return;
+      }
+      // this computer cannot hand the file to WhatsApp: save it, open the chat, and the shop attaches it
+      const url = URL.createObjectURL(file);
+      const a = document.createElement('a'); a.href = url; a.download = file.name; a.click();
+      window.open('https://wa.me/' + wa + '?text=' + encodeURIComponent(msg), '_blank');
+      setError('The video was saved to Downloads. In the WhatsApp chat, press + and attach it.');
+    } catch (e: any) {
+      if (e?.name !== 'AbortError') setError(e?.message || 'Could not share the video.');
+    } finally { setSending(false); }
   };
 
   const mm = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -109,7 +129,7 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose,
           {phase === 'review' && previewUrl ? (
             <video src={previewUrl} controls playsInline className="w-full h-full object-contain" />
           ) : phase === 'done' && fileId ? (
-            <a href={driveLink(fileId)} target="_blank" rel="noreferrer" className="text-white text-sm underline px-6 text-center">Saved in Google Drive. Tap to watch it.</a>
+            <a href={driveLink(fileId)} target="_blank" rel="noreferrer" className="text-white text-sm underline px-6 text-center">Video saved. Tap to watch it.</a>
           ) : (
             <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
           )}
@@ -136,8 +156,8 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose,
           </>}
           {phase === 'saving' && <button disabled className="k-btn k-btn-lime px-5 py-3 text-sm flex-1 opacity-70"><Loader2 className="w-4 h-4 animate-spin" /> Saving to Drive...</button>}
           {phase === 'done' && <>
-            <button onClick={() => { setPhase('idle'); setFileId(''); void startCamera(); }} className="k-btn k-btn-ghost px-4 py-3 text-sm"><RotateCcw className="w-4 h-4" /> Record new</button>
-            <button onClick={sendWhatsApp} className="k-btn k-btn-lime px-5 py-3 text-sm flex-1"><MessageCircle className="w-4 h-4" /> Send on WhatsApp</button>
+            <button onClick={() => { setBlob(null); setPreviewUrl(''); setPhase('idle'); setFileId(''); void startCamera(); }} className="k-btn k-btn-ghost px-4 py-3 text-sm"><RotateCcw className="w-4 h-4" /> Record new</button>
+            <button onClick={sendWhatsApp} disabled={sending} className="k-btn k-btn-lime px-5 py-3 text-sm flex-1 disabled:opacity-60">{sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageCircle className="w-4 h-4" />} Send video on WhatsApp</button>
           </>}
         </div>
       </div>
