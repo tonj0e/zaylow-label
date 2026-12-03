@@ -96,6 +96,16 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose,
 
   const saveClientId = async () => { await DriveService.setClientId(clientId); setNeedId(false); void save(); };
 
+  // only phones keep the plain share list; computers and tablets get the Copy, Open chat, Cmd+V steps
+  const isPhone = /iPhone|iPod|Android.+Mobile|Mobile.+Android/i.test(navigator.userAgent);
+  const openChat = () => {
+    const phone = (order.customer.phone || '').replace(/\D/g, '');
+    const wa = phone.length === 10 ? '91' + phone : phone;
+    const track = order.trackingNumber ? `\nTracking number: ${order.trackingNumber.toUpperCase()}` : '';
+    const msg = `Hello ${order.customer.name}, this is the video of your ZAYLOW order being packed.${track}\n\nThank you for shopping with us!`;
+    window.open('https://wa.me/' + wa + '?text=' + encodeURIComponent(msg), '_blank');
+  };
+
   const sendWhatsApp = async () => {
     setError('');
     const phone = (order.customer.phone || '').replace(/\D/g, '');
@@ -103,6 +113,7 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose,
     const track = order.trackingNumber ? `\nTracking number: ${order.trackingNumber.toUpperCase()}` : '';
     const msg = `Hello ${order.customer.name}, this is the video of your ZAYLOW order being packed.${track}\n\nThank you for shopping with us!`;
     let file: File | null = null;
+    let why = '';
     try {
       let b = blob;
       if (!b) { setSending(true); b = await DriveService.download(clientId.trim(), fileId); setBlob(b); }
@@ -110,20 +121,19 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose,
       const ext = type.includes('mp4') ? 'mp4' : 'webm';
       file = new File([b], `ZAYLOW packing ${order.id}.${ext}`, { type });
       const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+      if (!nav.share) why = 'This browser cannot share files.';
+      else if (!nav.canShare?.({ files: [file] })) why = `This browser will not share a ${file.type || 'unknown'} file (${(file.size / 1048576).toFixed(1)} MB).`;
       if (nav.canShare?.({ files: [file] })) {
-        try { await nav.share({ files: [file], text: msg }); setSending(false); return; }
-        catch (e: any) { if (e?.name === 'AbortError') { setSending(false); return; } /* this device refused: use the download way below */ }
+        // phones take the file with the message; a computer's share window is stricter, so it gets the file alone
+        const phoneLike = isPhone;
+        try { await nav.share(phoneLike ? { files: [file], text: msg } : { files: [file] }); setSending(false); return; }
+        catch (e: any) { if (e?.name === 'AbortError') { setSending(false); return; } why = `${e?.name || 'Error'}: ${e?.message || 'share refused'}`; /* this device refused: use the download way below */ }
       }
     } catch (e: any) {
       setError(e?.message || 'Could not get the video.'); setSending(false); return;
     }
-    // the video is saved to Downloads and the customer's WhatsApp chat opens; the shop attaches it with +
-    if (file) {
-      const url = URL.createObjectURL(file);
-      const a = document.createElement('a'); a.href = url; a.download = file.name; a.click();
-    }
-    window.open('https://wa.me/' + wa + '?text=' + encodeURIComponent(msg), '_blank');
-    setError('The video is saved in your Downloads folder. In the WhatsApp chat, press + and attach it.');
+    // sharing was refused: nothing is downloaded on its own; the reason is shown and the shop can use Open chat or Download below
+    setError(`The video could NOT be sent by itself${why ? ' (' + why + ')' : ''}.${isPhone ? '' : ' Use Copy in the share list, then Open chat, then Cmd+V.'}`);
     setSending(false);
   };
 
@@ -170,6 +180,13 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose,
           </div>
         )}
 
+        {!isPhone && (phase === 'review' || phase === 'done') && (
+          <div className="mt-3 rounded-xl k-card2 p-3 text-sm space-y-2">
+            <p>On a computer, WhatsApp is not in the share list. Do this: press <b>Send video</b> below, click <b>Copy</b>, then open the chat and paste with <b>Cmd+V</b>, then press Enter.</p>
+            <button onClick={openChat} className="k-btn k-btn-ghost px-4 py-2.5 text-sm w-full"><MessageCircle className="w-4 h-4" /> Open {order.customer.name}'s WhatsApp chat</button>
+            {blob && <a href={previewUrl} download={`ZAYLOW packing ${order.id}.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`} className="block text-center text-xs underline k-muted">Download the video file (only if you need it)</a>}
+          </div>
+        )}
         <div className="mt-4 flex flex-wrap gap-2">
           {phase === 'idle' && <button onClick={start} className="k-btn k-btn-lime px-5 py-3 text-sm flex-1"><Circle className="w-4 h-4 fill-current" /> Record</button>}
           {phase === 'recording' && <button onClick={stop} className="k-btn px-5 py-3 text-sm flex-1 text-white" style={{ background: 'var(--bad)' }}><Square className="w-4 h-4 fill-current" /> Stop</button>}
