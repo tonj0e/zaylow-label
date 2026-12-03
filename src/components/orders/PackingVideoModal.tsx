@@ -31,6 +31,7 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose,
   const [needId, setNeedId] = useState(false);
   const [sending, setSending] = useState(false);
   const [camTick, setCamTick] = useState(0);
+  const [previewFailed, setPreviewFailed] = useState(false);
 
   const stopStream = () => { streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null; if (videoRef.current) videoRef.current.srcObject = null; };
 
@@ -68,7 +69,7 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose,
     rec.ondataavailable = (e) => { if (e.data.size) chunks.current.push(e.data); };
     rec.onstop = () => {
       const b = new Blob(chunks.current, { type: (rec.mimeType || mime || 'video/mp4').split(';')[0] });
-      setBlob(b); setPreviewUrl(URL.createObjectURL(b)); setPhase('review'); stopStream(); void VideoCache.put(order.id, b);
+      setPreviewFailed(false); setBlob(b); setPreviewUrl(URL.createObjectURL(b)); setPhase('review'); stopStream(); void VideoCache.put(order.id, b);
     };
     rec.start();
     recRef.current = rec;
@@ -141,13 +142,19 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose,
 
         <div className="mt-4 rounded-2xl overflow-hidden bg-black aspect-[4/3] max-h-[45vh] relative flex items-center justify-center">
           {phase === 'review' && previewUrl ? (
-            <video key="review" src={previewUrl + '#t=0.05'} controls playsInline preload="metadata" className="w-full h-full object-contain" />
+            <video key="review" src={previewUrl} controls playsInline onError={() => setPreviewFailed(true)} className="w-full h-full object-contain" />
           ) : phase === 'done' && previewUrl ? (
-            <video key="saved" src={previewUrl + '#t=0.05'} controls playsInline preload="metadata" className="w-full h-full object-contain" />
+            <video key="saved" src={previewUrl} controls playsInline onError={() => setPreviewFailed(true)} className="w-full h-full object-contain" />
           ) : phase === 'done' && fileId ? (
             <a href={driveLink(fileId)} target="_blank" rel="noreferrer" className="text-white text-sm underline px-6 text-center">Video saved. Tap to watch it.</a>
           ) : (
             <video key="live" ref={videoRef} playsInline muted className="w-full h-full object-cover" />
+          )}
+          {previewFailed && (phase === 'review' || phase === 'done') && blob && (
+            <div className="absolute inset-0 bg-black flex flex-col items-center justify-center gap-3 px-6 text-center text-white">
+              <p className="text-sm">Video recorded ({(blob.size / 1048576).toFixed(1)} MB). This phone cannot play the preview here, but the video is fine and will send.</p>
+              <a href={previewUrl} target="_blank" rel="noreferrer" className="underline text-sm">Try to open the preview</a>
+            </div>
           )}
           {phase === 'recording' && <span className="absolute top-3 left-3 flex items-center gap-2 rounded-full bg-black/60 text-white text-xs font-semibold px-3 py-1"><Circle className="w-3 h-3 fill-red-500 text-red-500 animate-pulse" /> {mm}</span>}
           {phase === 'idle' && !streamRef.current && <p className="absolute text-white/80 text-sm px-6 text-center">Press Record, then pack the parcel in front of the camera.</p>}
