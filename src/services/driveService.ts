@@ -6,6 +6,8 @@ declare global { interface Window { google?: any } }
 const KEY = 'google_client_id';
 /** The shop's own Google client ID (not a secret). It is built in so nobody has to paste it. */
 const DEFAULT_CLIENT_ID = '849677893282-if9r396ag0o2ng1hji4fr749m8edrkn3.apps.googleusercontent.com';
+/** The shop's Google account: the sign-in window offers it first, so videos always go to its Drive. */
+const SHOP_ACCOUNT = 'zaylow223@gmail.com';
 const FOLDER = 'ZAYLOW packing videos';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
@@ -41,6 +43,7 @@ export const DriveService = {
       const client = window.google.accounts.oauth2.initTokenClient({
         client_id: clientId,
         scope: SCOPE,
+        hint: SHOP_ACCOUNT,
         callback: (r: any) => {
           if (r.error || !r.access_token) return reject(new Error(r.error_description || r.error || 'Google sign-in failed'));
           token = { value: r.access_token, until: Date.now() + (Number(r.expires_in) || 3000) * 1000 };
@@ -48,7 +51,7 @@ export const DriveService = {
         },
         error_callback: (e: any) => reject(new Error(e?.type === 'popup_closed' ? 'Google sign-in was closed.' : 'Google sign-in failed.')),
       });
-      client.requestAccessToken({ prompt: token ? '' : 'select_account' });
+      client.requestAccessToken({ prompt: token ? '' : 'select_account', login_hint: SHOP_ACCOUNT });
     });
   },
 

@@ -31,7 +31,7 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose,
   const [sending, setSending] = useState(false);
   const [camTick, setCamTick] = useState(0);
 
-  const stopStream = () => { streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null; };
+  const stopStream = () => { streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null; if (videoRef.current) videoRef.current.srcObject = null; };
 
   useEffect(() => {
     void DriveService.getClientId().then(setClientId);
@@ -99,25 +99,29 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose,
     const wa = phone.length === 10 ? '91' + phone : phone;
     const track = order.trackingNumber ? `\nTracking number: ${order.trackingNumber.toUpperCase()}` : '';
     const msg = `Hello ${order.customer.name}, this is the video of your ZAYLOW order being packed.${track}\n\nThank you for shopping with us!`;
+    let file: File | null = null;
     try {
       let b = blob;
       if (!b) { setSending(true); b = await DriveService.download(clientId.trim(), fileId); setBlob(b); }
       const type = b.type || 'video/mp4';
       const ext = type.includes('mp4') ? 'mp4' : 'webm';
-      const file = new File([b], `ZAYLOW packing ${order.id}.${ext}`, { type });
+      file = new File([b], `ZAYLOW packing ${order.id}.${ext}`, { type });
       const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
       if (nav.canShare?.({ files: [file] })) {
-        await nav.share({ files: [file], text: msg });
-        return;
+        try { await nav.share({ files: [file], text: msg }); setSending(false); return; }
+        catch (e: any) { if (e?.name === 'AbortError') { setSending(false); return; } /* this device refused: use the download way below */ }
       }
-      // this computer cannot hand the file to WhatsApp: save it, open the chat, and the shop attaches it
+    } catch (e: any) {
+      setError(e?.message || 'Could not get the video.'); setSending(false); return;
+    }
+    // the video is saved to Downloads and the customer's WhatsApp chat opens; the shop attaches it with +
+    if (file) {
       const url = URL.createObjectURL(file);
       const a = document.createElement('a'); a.href = url; a.download = file.name; a.click();
-      window.open('https://wa.me/' + wa + '?text=' + encodeURIComponent(msg), '_blank');
-      setError('The video was saved to Downloads. In the WhatsApp chat, press + and attach it.');
-    } catch (e: any) {
-      if (e?.name !== 'AbortError') setError(e?.message || 'Could not share the video.');
-    } finally { setSending(false); }
+    }
+    window.open('https://wa.me/' + wa + '?text=' + encodeURIComponent(msg), '_blank');
+    setError('The video is saved in your Downloads folder. In the WhatsApp chat, press + and attach it.');
+    setSending(false);
   };
 
   const mm = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -135,11 +139,11 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose,
 
         <div className="mt-4 rounded-2xl overflow-hidden bg-black aspect-[4/3] max-h-[45vh] relative flex items-center justify-center">
           {phase === 'review' && previewUrl ? (
-            <video src={previewUrl} controls playsInline className="w-full h-full object-contain" />
+            <video key="review" src={previewUrl} controls playsInline className="w-full h-full object-contain" />
           ) : phase === 'done' && fileId ? (
             <a href={driveLink(fileId)} target="_blank" rel="noreferrer" className="text-white text-sm underline px-6 text-center">Video saved. Tap to watch it.</a>
           ) : (
-            <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
+            <video key="live" ref={videoRef} playsInline muted className="w-full h-full object-cover" />
           )}
           {phase === 'recording' && <span className="absolute top-3 left-3 flex items-center gap-2 rounded-full bg-black/60 text-white text-xs font-semibold px-3 py-1"><Circle className="w-3 h-3 fill-red-500 text-red-500 animate-pulse" /> {mm}</span>}
           {phase === 'idle' && !streamRef.current && <p className="absolute text-white/80 text-sm px-6 text-center">Press Record, then pack the parcel in front of the camera.</p>}
