@@ -67,7 +67,7 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose,
     const rec = new MediaRecorder(streamRef.current!, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 800_000 });
     rec.ondataavailable = (e) => { if (e.data.size) chunks.current.push(e.data); };
     rec.onstop = () => {
-      const b = new Blob(chunks.current, { type: rec.mimeType || 'video/webm' });
+      const b = new Blob(chunks.current, { type: (rec.mimeType || mime || 'video/mp4').split(';')[0] });
       setBlob(b); setPreviewUrl(URL.createObjectURL(b)); setPhase('review'); stopStream(); void VideoCache.put(order.id, b);
     };
     rec.start();

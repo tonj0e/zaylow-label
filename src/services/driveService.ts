@@ -37,8 +37,13 @@ export const DriveService = {
   },
 
   async accessToken(clientId: string): Promise<string> {
+    if (!token) {
+      try { const t = JSON.parse(localStorage.getItem('drive_token') || 'null'); if (t?.value && t.until > Date.now()) token = t; } catch { /* ignore */ }
+    }
     if (token && token.until > Date.now() + 30000) return token.value;
     await loadScript();
+    let linked = false;
+    try { linked = localStorage.getItem('drive_linked') === '1'; } catch { /* ignore */ }
     return new Promise((resolve, reject) => {
       const client = window.google.accounts.oauth2.initTokenClient({
         client_id: clientId,
@@ -47,11 +52,13 @@ export const DriveService = {
         callback: (r: any) => {
           if (r.error || !r.access_token) return reject(new Error(r.error_description || r.error || 'Google sign-in failed'));
           token = { value: r.access_token, until: Date.now() + (Number(r.expires_in) || 3000) * 1000 };
+          try { localStorage.setItem('drive_linked', '1'); localStorage.setItem('drive_token', JSON.stringify(token)); } catch { /* ignore */ }
           resolve(r.access_token);
         },
         error_callback: (e: any) => reject(new Error(e?.type === 'popup_closed' ? 'Google sign-in was closed.' : 'Google sign-in failed.')),
       });
-      client.requestAccessToken({ prompt: token ? '' : 'select_account', login_hint: SHOP_ACCOUNT });
+      // once linked, Google continues by itself with the shop account: no account list again
+      client.requestAccessToken({ prompt: linked ? '' : 'select_account', login_hint: SHOP_ACCOUNT });
     });
   },
 
