@@ -181,7 +181,7 @@ const AreaChart: React.FC<{
         {[0, 0.5, 1].map((f) => (
           <g key={f}>
             <line x1={PL} x2={W - PR} y1={y(niceMax * f)} y2={y(niceMax * f)} className="k-stroke-line" strokeDasharray="2 4" />
-            <text x={PL - 8} y={y(niceMax * f) + 3} textAnchor="end" className="k-fill-muted text-[10px]">{Math.round(niceMax * f)}</text>
+            <text x={PL - 8} y={y(niceMax * f) + 3} textAnchor="end" className="k-fill-muted text-[10px]">{Math.round(niceMax * f).toLocaleString('en-IN')}</text>
           </g>
         ))}
         <path d={`${line} L${x(current.length - 1)},${y(0)} L${x(0)},${y(0)} Z`} fill="url(#areaFill)" className="fade-in" />
@@ -730,7 +730,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <div className="flex items-center justify-between gap-2 mb-1">
                 <div>
                   <h3 className="k-display text-xl font-bold">Orders per day</h3>
-                  <p className="text-xs k-muted">{m.curTotal} orders{m.trend !== null && <span className={`font-semibold ${m.trend >= 0 ? 'k-lime-text' : 'k-bad'}`}> {m.trend >= 0 ? '+' : ''}{m.trend}%</span>}</p>
+                  <p className="text-xs k-muted">{m.curTotal} {m.curTotal === 1 ? 'order' : 'orders'}{m.trend !== null && <span className={`font-semibold ${m.trend >= 0 ? 'k-lime-text' : 'k-bad'}`}> {m.trend >= 0 ? '+' : ''}{m.trend}%</span>}</p>
                 </div>
                 {rangeToggle}
               </div>
@@ -787,7 +787,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <div>
                   <h3 className="k-display text-2xl font-bold">Orders per day</h3>
                   <p className="text-sm k-muted">
-                    {m.curTotal} orders
+                    {m.curTotal} {m.curTotal === 1 ? "order" : "orders"}
                     {m.trend !== null && <span className={`font-semibold ${m.trend >= 0 ? 'k-lime-text' : 'k-bad'}`}> {m.trend >= 0 ? '+' : ''}{m.trend}% </span>}
                     {m.trend !== null && 'against the previous period'}
                   </p>
@@ -850,7 +850,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <li key={state}>
                     <div className="flex items-center gap-3">
                       <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${i === 0 ? 'k-btn-lime' : 'k-card2 k-muted'}`}>{i + 1}</span>
-                      <div className="flex-1 min-w-0"><p className="text-sm font-semibold truncate">{state}</p><p className="text-xs k-muted">{v.n} orders</p></div>
+                      <div className="flex-1 min-w-0"><p className="text-sm font-semibold truncate">{state}</p><p className="text-xs k-muted">{v.n} {v.n === 1 ? 'order' : 'orders'}</p></div>
                       <p className="text-sm font-semibold">{inr(v.cod)}</p>
                     </div>
                     <div className="h-1 rounded-full k-track mt-2 overflow-hidden"><div className="h-full rounded-full k-bar bar-grow" style={{ width: `${(v.n / m.states[0][1].n) * 100}%` }} /></div>
@@ -1037,7 +1037,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               ) : (
                 <ul className="space-y-3">
                   {m.speedRows.map((r) => (
-                    <li key={r.name} className="flex items-center justify-between text-sm"><span className="font-semibold">{r.name}</span><span><span className="k-display text-2xl font-bold">{r.avg.toFixed(1)}</span> <span className="k-muted">days · {r.n} parcels</span></span></li>
+                    <li key={r.name} className="flex items-center justify-between text-sm"><span className="font-semibold">{r.name}</span><span><span className="k-display text-2xl font-bold">{r.avg.toFixed(1)}</span> <span className="k-muted">days · {r.n} {r.n === 1 ? 'parcel' : 'parcels'}</span></span></li>
                   ))}
                 </ul>
               )}
@@ -1049,7 +1049,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {m.courier.length === 0 && <li className="text-sm k-muted">No orders in this period.</li>}
                 {m.courier.map(([c, n]) => (
                   <li key={c}>
-                    <div className="flex justify-between text-sm font-semibold"><span>{c}</span><span className="k-muted font-normal">{n} orders</span></div>
+                    <div className="flex justify-between text-sm font-semibold"><span>{c}</span><span className="k-muted font-normal">{n} {n === 1 ? 'order' : 'orders'}</span></div>
                     <div className="h-1.5 rounded-full k-track mt-1.5 overflow-hidden"><div className="h-full rounded-full k-bar bar-grow" style={{ width: `${(n / m.courier[0][1]) * 100}%` }} /></div>
                   </li>
                 ))}
