@@ -83,6 +83,7 @@ export const OrderEntryModal: React.FC<OrderEntryModalProps> = ({ isOpen, onClos
   const [codAmount, setCodAmount] = useState('');
   const [advancePaid, setAdvancePaid] = useState('100');
   const [paidTouched, setPaidTouched] = useState(false);
+  const [hold, setHold] = useState(false);
   const pricesC = useCached<{ prices: PriceMap; shared: boolean }>(CACHE.prices.key, CACHE.prices.fetch);
   const [warrantyType, setWarrantyType] = useState('0');
   const [customWarrantyDays, setCustomWarrantyDays] = useState('');
@@ -137,7 +138,7 @@ export const OrderEntryModal: React.FC<OrderEntryModalProps> = ({ isOpen, onClos
     setCustomerName(''); setPhone(''); setAddressLine(''); setLandmark(''); setCity(''); setDistrict(''); setState(''); setPinCode('');
     setProductName(''); setSku(''); setQuantity('1'); setWeightKg('0.5');
     setCourier(settings.defaultCourier || 'India Post'); setPaymentType(settings.defaultPaymentType || 'COD');
-    setCodAmount(''); setAdvancePaid('100'); setPaidTouched(false); setWarrantyType('0'); setCustomWarrantyDays('');
+    setCodAmount(''); setAdvancePaid('100'); setPaidTouched(false); setWarrantyType('0'); setCustomWarrantyDays(''); setHold(false);
     if (influencer) {
       setCustomerName(influencer.name); setPhone(influencer.phone); setAddressLine(influencer.addressLine); setCity(influencer.city);
       setDistrict(influencer.district); setState(influencer.state); setPinCode(influencer.pinCode);
@@ -180,13 +181,13 @@ export const OrderEntryModal: React.FC<OrderEntryModalProps> = ({ isOpen, onClos
     paymentType,
     codAmount: cod,
     advancePaid: influencer ? 0 : advance,
-    ...(influencer ? { notes: `INFLUENCER INF:${influencer.id}` } : rebook ? { notes: `REBOOK:${rebook.fromId}` } : {}),
+    ...(influencer ? { notes: `INFLUENCER INF:${influencer.id}` } : rebook ? { notes: `REBOOK:${rebook.fromId}` } : hold ? { notes: 'HOLD:1' } : {}),
     status: 'Pending',
     createdAt: new Date().toISOString(),
     date: new Date().toISOString(),
     ...(warrantyDays > 0 ? { warrantyStart: new Date().toISOString(), warrantyEnd: new Date(Date.now() + warrantyDays * 86400000).toISOString() } : {}),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [influencer, rebook, orderId, customerName, phone, addressLine, landmark, city, district, state, pinCode, productName, sku, qty, weightKg, courier, paymentType, cod, advance, warrantyDays]);
+  }), [influencer, rebook, orderId, customerName, phone, addressLine, landmark, city, district, state, pinCode, productName, sku, qty, weightKg, courier, paymentType, cod, advance, warrantyDays, hold]);
 
   if (!isOpen) return null;
 
@@ -365,6 +366,12 @@ export const OrderEntryModal: React.FC<OrderEntryModalProps> = ({ isOpen, onClos
                   <div className="mt-3 max-w-[10rem]"><Field id="oe-wdays" label="Days" error={errors.warranty}><input id="oe-wdays" inputMode="numeric" value={customWarrantyDays} onChange={(e) => setCustomWarrantyDays(digits(e.target.value))} className="k-field font-mono" /></Field></div>
                 )}
               </div>
+              {!influencer && !rebook && (
+                <label className="flex items-start gap-3 rounded-xl k-card2 p-3 cursor-pointer">
+                  <input type="checkbox" checked={hold} onChange={(e) => setHold(e.target.checked)} className="mt-1 w-4 h-4" style={{ accentColor: 'var(--lime)' }} />
+                  <span className="text-sm"><b>Pre-booked: payment not received yet.</b> It goes to the Pre-booked section and is not counted. Press Paid there when the customer pays.</span>
+                </label>
+              )}
               <details className="text-sm">
                 <summary className="cursor-pointer k-muted font-semibold">Order ID</summary>
                 <div className="relative mt-2 max-w-xs">

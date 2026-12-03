@@ -340,6 +340,12 @@ export function App() {
     return ok;
   };
 
+  const handleMarkPaid = async (id: string) => {
+    const ok = await DataService.markPaid(id);
+    if (ok) setOrders(await DataService.getOrders());
+    return ok;
+  };
+
   const handleApplyTrackingBatch = async (pairs: { id: string; awb: string; status: OrderStatus; next?: OrderStatus; setTracking?: boolean }[], onProgress?: (done: number, total: number) => void) => {
     const result = await DataService.applyTrackingBatch(pairs, onProgress);
     setOrders(await DataService.getOrders());
@@ -533,6 +539,7 @@ export function App() {
               onUpdateStatus={handleUpdateStatus}
               onUpdateTracking={handleUpdateTracking}
               onEditOrder={handleEditOrder}
+              onMarkPaid={handleMarkPaid}
               onNavigateToWarrantyCard={(order: Order) => {
                 setSelectedOrderForWarrantyCard(order);
                 navigateTo('warranty-cards');

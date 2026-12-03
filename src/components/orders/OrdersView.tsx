@@ -28,6 +28,8 @@ interface OrdersViewProps {
   onUpdateTracking: (id: string, trackingNumber: string, shippingLabelUrl: string | null) => void;
   onEditOrder: (id: string, changes: OrderChanges) => Promise<boolean>;
   onNavigateToWarrantyCard?: (order: Order) => void;
+  /** Payment arrived for a pre-booked order: it becomes a normal order dated today. */
+  onMarkPaid?: (id: string) => Promise<boolean>;
 }
 
 const PAGE = 15;
@@ -48,9 +50,12 @@ const IconBtn: React.FC<{ label: string; onClick: () => void; disabled?: boolean
 );
 
 export const OrdersView: React.FC<OrdersViewProps> = ({
-  orders, loading, settings, searchQuery, statusFilter, setStatusFilter, onOpenOrderModal: _onOpenOrderModal, onNavigateToGenerator,
-  onAddToQueue, onDownloadBulkPDF, onDeleteOrder, onUpdateStatus, onUpdateTracking, onEditOrder, onNavigateToWarrantyCard,
+  orders: allOrders, loading, settings, searchQuery, statusFilter, setStatusFilter, onOpenOrderModal: _onOpenOrderModal, onNavigateToGenerator,
+  onAddToQueue, onDownloadBulkPDF, onDeleteOrder, onUpdateStatus, onUpdateTracking, onEditOrder, onNavigateToWarrantyCard, onMarkPaid,
 }) => {
+  // pre-booked orders (HOLD:) wait in their own section and are not counted until they are paid
+  const orders = useMemo(() => allOrders.filter((o) => !/HOLD:/.test(o.notes || '')), [allOrders]);
+  const held = useMemo(() => allOrders.filter((o) => /HOLD:/.test(o.notes || '')), [allOrders]);
   const { download, downloadingId, overlay } = useLabelDownload(settings);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [trackingOrder, setTrackingOrder] = useState<Order | null>(null);
@@ -119,17 +124,18 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
 
   const filtered = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    return orders.filter((o) => {
+    const base = statusFilter === ('HOLD' as string) ? held : q ? allOrders : orders;
+    return base.filter((o) => {
       const matchQuery = !q ||
         o.id.toLowerCase().includes(q) || o.customer.name.toLowerCase().includes(q) || o.customer.phone.includes(q) ||
         o.customer.pinCode.includes(q) || o.courier.toLowerCase().includes(q) || o.customer.city.toLowerCase().includes(q) ||
         o.item.productName.toLowerCase().includes(q);
       return matchQuery &&
-        (statusFilter === 'ALL' || o.status === statusFilter) &&
+        (statusFilter === 'ALL' || statusFilter === ('HOLD' as string) || o.status === statusFilter) &&
         (courierFilter === 'ALL' || o.courier === courierFilter) &&
         (paymentFilter === 'ALL' || o.paymentType === paymentFilter);
     });
-  }, [orders, searchQuery, statusFilter, courierFilter, paymentFilter]);
+  }, [orders, held, allOrders, searchQuery, statusFilter, courierFilter, paymentFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE));
   const current = Math.min(page, totalPages);
@@ -138,7 +144,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
   const allOnPage = rows.length > 0 && rows.every((o) => selected.has(o.id));
   const toggleAll = () => setSelected((s) => { const n = new Set(s); rows.forEach((o) => (allOnPage ? n.delete(o.id) : n.add(o.id))); return n; });
   const toggle = (id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const selectedList = useMemo(() => orders.filter((o) => selected.has(o.id)), [orders, selected]);
+  const selectedList = useMemo(() => allOrders.filter((o) => selected.has(o.id)), [allOrders, selected]);
 
   const changeStatus = (order: Order, status: OrderStatus) => {
     if (status === 'Shipped') { setTrackingOrder(order); return; }
@@ -148,6 +154,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
   const filtersActive = courierFilter !== 'ALL' || paymentFilter !== 'ALL' || sourceFilter !== 'ALL';
   const webCount = orders.filter((o) => /WEB:1/.test(o.notes || '')).length;
   const pills: [string, string, number][] = [['ALL', 'All', orders.length], ...STATUS_ORDER.filter((s) => (counts[s] || 0) > 0 || s === statusFilter).map((s) => [s, s, counts[s] || 0] as [string, string, number])];
+  if (held.length > 0 || statusFilter === ('HOLD' as string)) pills.push(['HOLD', 'Pre-booked', held.length]);
 
   if (loading && orders.length === 0) {
     return (
@@ -246,7 +253,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                       className="relative flex items-center gap-2 py-3 text-sm font-semibold whitespace-nowrap transition-colors"
                       style={{ color: on ? 'var(--ink)' : 'var(--muted)' }}
                     >
-                      {id !== 'ALL' && <span className="w-2 h-2 rounded-full" style={{ background: STATUS_DOT[id] }} />}
+                      {id !== 'ALL' && <span className="w-2 h-2 rounded-full" style={{ background: id === 'HOLD' ? '#f5a623' : STATUS_DOT[id] }} />}
                       {label} <span className="text-xs font-medium rounded-full px-2 py-0.5" style={{ background: on ? 'color-mix(in srgb, var(--lime) 20%, var(--card2))' : 'var(--card2)', color: on ? 'var(--ink)' : 'var(--muted)' }}>{n}</span>
                       <span className="absolute left-0 right-0 -bottom-px h-0.5 rounded-full transition-transform" style={{ background: 'var(--lime)', transform: on ? 'scaleX(1)' : 'scaleX(0)' }} />
                     </button>
@@ -333,6 +340,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                     </div>
 
                     <div className="order-8 lg:order-8 w-full lg:w-auto flex items-center justify-end gap-1.5">
+                      {/HOLD:/.test(o.notes || '') && onMarkPaid && <button onClick={() => { void onMarkPaid(o.id); }} className="k-btn k-btn-lime px-4 h-9 text-xs" title="The customer paid: make it a normal order dated today">Paid</button>}
                       <button onClick={() => { if (needsScan(o)) { setScanFirst(true); setEditOrder(o); } else onNavigateToGenerator(o); }} className="k-btn k-btn-outline-green px-4 h-9 text-xs" title={needsScan(o) ? 'Check the address, scan the product, then print' : 'Open the label to print'}><Printer className="w-4 h-4" /> Print</button>
                       <IconBtn label={videoOf(o) ? 'Packing video saved. Open it' : 'Record the packing video'} onClick={() => setVideoOrder(o)}><Video className="w-4 h-4" style={videoOf(o) ? { color: 'var(--lime)' } : undefined} /></IconBtn>
                       <IconBtn label="Edit customer or address" onClick={() => setEditOrder(o)}><Pencil className="w-4 h-4" /></IconBtn>

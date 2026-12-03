@@ -416,6 +416,16 @@ export class DataService {
     return !upErr;
   }
 
+  /** The customer paid a pre-booked order: the HOLD tag goes and the order counts from today. */
+  static async markPaid(id: string): Promise<boolean> {
+    const { data: rows, error } = await anySupabase.from('orders').select('remarks').eq('inventory_id', id).limit(1);
+    if (error || !rows || rows.length === 0) return false;
+    const remarks = String(rows[0].remarks || '').replace(/\s*HOLD:1/g, '').trim();
+    const now = new Date().toISOString();
+    const { error: upErr } = await anySupabase.from('orders').update({ remarks, created_at: now, date: now }).eq('inventory_id', id);
+    return !upErr;
+  }
+
   static async updateOrderDetails(id: string, d: {
     name: string; phone: string; addressLine: string; landmark: string; city: string; district: string;
     state: string; pinCode: string; courier: string; paymentType: 'COD' | 'Prepaid';
