@@ -301,7 +301,7 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, sentOn: 
           {stage === 'send' && (
             <div className="flex flex-wrap gap-2">
               <Chip ok text="Recorded" />
-              <Chip ok={saved} text={saved ? 'Backed up' : 'Not backed up'} action={saved ? undefined : 'Back up'} onAction={save} busy={phase === 'saving'} />
+              <Chip ok={saved} text={saved ? 'Saved in Google Drive' : 'Not saved to Google Drive'} />
               <Chip ok={!!sentOn} text={sentOn ? `Sent ${sentLabel}` : 'Not sent'} action={sentOn ? 'Undo' : 'Mark sent'} onAction={() => void markSent(!sentOn)} />
             </div>
           )}
@@ -358,6 +358,11 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, sentOn: 
           {stage === 'send' && (
             <>
               <button onClick={sendWhatsApp} disabled={sending || phase === 'saving'} className="k-btn k-btn-lime px-5 py-3.5 text-base w-full disabled:opacity-60">{sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Send on WhatsApp</button>
+              {!saved && blob && (
+                <button onClick={save} disabled={phase === 'saving'} className="k-btn k-btn-ghost px-4 py-3 text-sm w-full disabled:opacity-60">
+                  {phase === 'saving' ? <Loader2 className="w-4 h-4 animate-spin" /> : <CloudUpload className="w-4 h-4" />} {phase === 'saving' ? 'Saving to Google Drive...' : 'Save to Google Drive'}
+                </button>
+              )}
               <div className="grid grid-cols-2 gap-2">
                 <button onClick={() => { setBlob(null); setPreviewUrl(''); setFileId(''); setPhase('idle'); setError(''); setNote(''); void startCamera(); }} className="k-btn k-btn-ghost px-4 py-3 text-sm"><RotateCcw className="w-4 h-4" /> Record again</button>
                 <button onClick={onClose} className={`k-btn px-4 py-3 text-sm font-bold ${sentOn ? '' : 'k-btn-ghost'}`} style={sentOn ? { background: 'var(--ink)', color: 'var(--bg)' } : undefined}><CheckCheck className="w-4 h-4" /> Finish</button>
