@@ -4,6 +4,8 @@ import { loadShared, saveShared } from './sharedStore';
 declare global { interface Window { google?: any } }
 
 const KEY = 'google_client_id';
+/** The shop's own Google client ID (not a secret). It is built in so nobody has to paste it. */
+const DEFAULT_CLIENT_ID = '849677893282-if9r396ag0o2ng1hji4fr749m8edrkn3.apps.googleusercontent.com';
 const FOLDER = 'ZAYLOW packing videos';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
@@ -21,6 +23,7 @@ const loadScript = () => new Promise<void>((resolve, reject) => {
 
 export const DriveService = {
   async getClientId(): Promise<string> {
+    if (DEFAULT_CLIENT_ID) return DEFAULT_CLIENT_ID;
     const shared = await loadShared<string>(KEY);
     if (shared) return shared;
     try { return localStorage.getItem(KEY) || ''; } catch { return ''; }

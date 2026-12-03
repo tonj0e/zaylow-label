@@ -26,9 +26,10 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose,
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState('');
   const [fileId, setFileId] = useState(existingId || '');
-  const [clientId, setClientId] = useState('');
+  const [clientId, setClientId] = useState('849677893282-if9r396ag0o2ng1hji4fr749m8edrkn3.apps.googleusercontent.com');
   const [needId, setNeedId] = useState(false);
   const [sending, setSending] = useState(false);
+  const [camTick, setCamTick] = useState(0);
 
   const stopStream = () => { streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null; };
 
@@ -37,11 +38,18 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose,
     return () => { stopStream(); window.clearInterval(timer.current); };
   }, []);
 
+  // the camera picture is attached whenever the picture box is on screen (it is rebuilt after a review)
+  useEffect(() => {
+    const v = videoRef.current; const st = streamRef.current;
+    if (v && st && v.srcObject !== st) { v.srcObject = st; v.muted = true; void v.play().catch(() => {}); }
+  }, [phase, camTick]);
+
   const startCamera = async () => {
     setError('');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 854 }, height: { ideal: 480 } }, audio: true });
       streamRef.current = stream;
+      setCamTick((n) => n + 1);
       if (videoRef.current) { videoRef.current.srcObject = stream; videoRef.current.muted = true; void videoRef.current.play(); }
       return true;
     } catch {
