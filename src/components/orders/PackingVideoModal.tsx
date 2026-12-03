@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X, Video, Square, Circle, Upload, MessageCircle, Loader2, RotateCcw } from 'lucide-react';
+import { X, Video, Square, Circle, Upload, MessageCircle, Loader2, RotateCcw, Check, CloudUpload, Send, CheckCheck } from 'lucide-react';
 import type { Order } from '../../types';
-import { DriveService, driveLink } from '../../services/driveService';
+import { DriveService } from '../../services/driveService';
 import { DataService } from '../../services/dataService';
 import { VideoCache } from '../../services/videoCache';
 import { WarrantyCard } from '../warranty/WarrantyCard';
@@ -31,6 +31,7 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, sentOn: 
   const [previewUrl, setPreviewUrl] = useState('');
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState('');
+  const [note, setNote] = useState('');
   const [fileId, setFileId] = useState(existingId || '');
   const [clientId, setClientId] = useState('849677893282-if9r396ag0o2ng1hji4fr749m8edrkn3.apps.googleusercontent.com');
   const [needId, setNeedId] = useState(false);
@@ -194,134 +195,175 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, sentOn: 
     void markSent(true);
   };
 
-  const sendWhatsApp = async () => {
-    setError('');
-    const phone = (order.customer.phone || '').replace(/\D/g, '');
-    const wa = phone.length === 10 ? '91' + phone : phone;
-    const msg = buildMessage();
-    let file: File | null = null;
-    let why = '';
+  /** Brings a video saved earlier from Google Drive onto this device. Needs its own press, so the Send press keeps its user gesture. */
+  const loadFromDrive = async (): Promise<Blob | null> => {
+    setSending(true); setError('');
     try {
-      let b = blob;
-      if (!b) { setSending(true); b = await DriveService.download(clientId.trim(), fileId); setBlob(b); }
-      const type = b.type || 'video/mp4';
-      const ext = type.includes('mp4') ? 'mp4' : 'webm';
-      file = new File([b], `ZAYLOW packing ${order.id}.${ext}`, { type });
-      const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-      const card = eligible && attachCard && cardBlob ? new File([cardBlob], `ZAYLOW Warranty Card ${order.id}.png`, { type: 'image/png' }) : null;
-      const both = card && isPhone ? [file, card] : [file]; // a computer's Copy takes one file: the video. The card has its own Copy button
-      if (!nav.share) why = 'This browser cannot share files.';
-      else if (!nav.canShare?.({ files: [file] })) why = `This browser will not share a ${file.type || 'unknown'} file (${(file.size / 1048576).toFixed(1)} MB).`;
-      if (nav.canShare?.({ files: both }) || nav.canShare?.({ files: [file] })) {
-        const files = nav.canShare?.({ files: both }) ? both : [file];
-        // phones take the file with the message; a computer's share window is stricter, so it gets the file alone
-        const phoneLike = isPhone;
-        try { await nav.share(phoneLike ? { files, text: msg } : { files }); setSending(false); if (phoneLike) void markSent(true); return; }
-        catch (e: any) { if (e?.name === 'AbortError') { setSending(false); return; } why = `${e?.name || 'Error'}: ${e?.message || 'share refused'}`; /* this device refused: use the download way below */ }
-      }
+      const b = await DriveService.download(clientId.trim(), fileId);
+      setBlob(b); setPreviewFailed(false); setPreviewUrl(URL.createObjectURL(b));
+      void VideoCache.put(order.id, b);
+      return b;
     } catch (e: any) {
-      setError(e?.message || 'Could not get the video.'); setSending(false); return;
+      setError(e?.message || 'Could not get the video from Google Drive.');
+      return null;
+    } finally { setSending(false); }
+  };
+
+  const sendWhatsApp = async () => {
+    setError(''); setNote('');
+    // a saved video that is not on this device yet: bring it here first, then ask for one more press
+    if (!blob) {
+      const got = await loadFromDrive();
+      if (got) setNote('The video is ready on this device. Press Send once more.');
+      return;
     }
-    // sharing was refused: nothing is downloaded on its own; the reason is shown and the shop can use Open chat or Download below
-    setError(`The video could NOT be sent by itself${why ? ' (' + why + ')' : ''}.${isPhone ? '' : ' Use Copy in the share list, then Open chat, then Cmd+V.'}`);
-    setSending(false);
+    const type = blob.type || 'video/mp4';
+    const ext = type.includes('mp4') ? 'mp4' : 'webm';
+    const file = new File([blob], `ZAYLOW packing ${order.id}.${ext}`, { type });
+    const card = eligible && attachCard && cardBlob ? new File([cardBlob], `ZAYLOW Warranty Card ${order.id}.png`, { type: 'image/png' }) : null;
+    const both = card && isPhone ? [file, card] : [file]; // a computer's Copy takes one file: the video. The card has its own Copy button
+    const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+    const files = nav.canShare?.({ files: both }) ? both : nav.canShare?.({ files: [file] }) ? [file] : null;
+    if (nav.share && files) {
+      try {
+        await nav.share(isPhone ? { files, text: buildMessage() } : { files });
+        if (isPhone) void markSent(true);
+        return;
+      } catch (e: any) {
+        if (e?.name === 'AbortError') return;
+        if (/user gesture/i.test(e?.message || '')) { setError('One more press needed. Press Send on WhatsApp again.'); return; }
+      }
+    }
+    // this device would not hand the video to WhatsApp: a computer uses the steps below, a phone can try again
+    if (isPhone) setError('WhatsApp could not take the video. Press Send on WhatsApp again, or record it again.');
+    else setNote('Use the steps below: Copy, then Open chat, then paste.');
   };
 
   const mm = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
+  const stage = phase === 'idle' || phase === 'recording' ? 'record' : 'send';
+  const saved = !!fileId;
+  const sentLabel = sentOn ? new Date(sentOn + 'T12:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '';
+
+  /** One small status chip: done (green) or waiting (amber). */
+  const Chip: React.FC<{ ok: boolean; text: string; action?: string; onAction?: () => void; busy?: boolean }> = ({ ok, text, action, onAction, busy }) => (
+    <div className="flex items-center gap-2 rounded-full pl-3 pr-1.5 py-1 text-xs font-semibold" style={{ background: ok ? 'color-mix(in srgb, var(--lime) 20%, var(--card2))' : 'color-mix(in srgb, #f5a623 20%, var(--card2))' }}>
+      {ok ? <Check className="w-3.5 h-3.5" /> : <span className="w-2 h-2 rounded-full" style={{ background: '#f5a623' }} />}
+      <span>{text}</span>
+      {action && <button type="button" onClick={onAction} disabled={busy} className="rounded-full px-2.5 py-1 text-[11px] font-bold disabled:opacity-60" style={{ background: 'var(--card)' }}>{busy ? <Loader2 className="w-3 h-3 animate-spin" /> : action}</button>}
+    </div>
+  );
+
   return (
     <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4" onClick={onClose}>
-      <div className="k-card w-full sm:max-w-md p-5 max-h-[95vh] overflow-y-auto" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Packing video">
-        <div className="flex items-start justify-between gap-3">
+      <div className="k-card w-full sm:max-w-md max-h-[94vh] flex flex-col overflow-hidden !p-0" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Packing video">
+        {/* header */}
+        <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-3">
           <div className="min-w-0">
             <h3 className="text-lg font-bold k-display flex items-center gap-2"><Video className="w-5 h-5 k-lime-text" /> Packing video</h3>
             <p className="text-sm k-muted truncate">{order.customer.name} · <span className="font-mono">{order.id}</span></p>
           </div>
-          <button onClick={onClose} aria-label="Close" className="k-btn k-btn-ghost w-9 h-9"><X className="w-4 h-4" /></button>
+          <button onClick={onClose} aria-label="Close" className="k-btn k-btn-ghost w-9 h-9 shrink-0"><X className="w-4 h-4" /></button>
         </div>
 
-        <div className="mt-4 rounded-2xl overflow-hidden bg-black aspect-[4/3] max-h-[45vh] relative flex items-center justify-center">
-          {phase === 'review' && previewUrl ? (
-            <video key="review" src={previewUrl} controls playsInline onError={() => setPreviewFailed(true)} className="w-full h-full object-contain" />
-          ) : phase === 'done' && previewUrl ? (
-            <video key="saved" src={previewUrl} controls playsInline onError={() => setPreviewFailed(true)} className="w-full h-full object-contain" />
-          ) : phase === 'done' && fileId ? (
-            <a href={driveLink(fileId)} target="_blank" rel="noreferrer" className="text-white text-sm underline px-6 text-center">Video saved. Tap to watch it.</a>
-          ) : (
-            <video key="live" ref={videoRef} playsInline muted className="w-full h-full object-cover" />
-          )}
-          {phase === 'idle' && (lenses.length > 1 || (zoomCap && zoomCap.min <= 0.5)) && (
-            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-2">
-              {(['0.5x', '1x'] as const).map((k) => (
-                <button key={k} type="button" onClick={() => void pickLens(k)} className="rounded-full px-4 py-2 text-sm font-bold" style={{ background: lens === k ? 'var(--lime)' : 'rgba(0,0,0,.55)', color: lens === k ? '#000' : '#fff' }}>{k}</button>
-              ))}
-            </div>
-          )}
-          {previewFailed && (phase === 'review' || phase === 'done') && blob && (
-            <div className="absolute inset-0 bg-black flex flex-col items-center justify-center gap-3 px-6 text-center text-white">
-              <p className="text-sm">Video recorded ({(blob.size / 1048576).toFixed(1)} MB). This phone cannot play the preview here, but the video is fine and will send.</p>
-              <a href={previewUrl} target="_blank" rel="noreferrer" className="underline text-sm">Try to open the preview</a>
-            </div>
-          )}
-          {phase === 'recording' && <span className="absolute top-3 left-3 flex items-center gap-2 rounded-full bg-black/60 text-white text-xs font-semibold px-3 py-1"><Circle className="w-3 h-3 fill-red-500 text-red-500 animate-pulse" /> {mm}</span>}
-          {phase === 'idle' && !streamRef.current && <p className="absolute text-white/80 text-sm px-6 text-center">Press Record, then pack the parcel in front of the camera.</p>}
-        </div>
-
-        {eligible && (
-          <>
-            <div aria-hidden="true" style={{ position: 'fixed', left: -10000, top: 0, pointerEvents: 'none' }}>
-              <WarrantyCard innerRef={cardRef} {...warrantyCardProps(order)} size="thermal" productImage="/warranty-product-belt.png" />
-            </div>
-            <label className="mt-3 flex items-center gap-3 rounded-xl k-card2 p-3 text-sm cursor-pointer">
-              <input type="checkbox" checked={attachCard} onChange={(e) => setAttachCard(e.target.checked)} className="w-4 h-4" style={{ accentColor: 'var(--lime)' }} />
-              <span><b>Send the warranty card picture with the video.</b> {cardBlob ? 'Ready.' : 'Getting it ready...'}</span>
-            </label>
-          </>
-        )}
-        {error && <p className="mt-3 text-sm k-bad">{error}</p>}
-
-        {(phase === 'review' || phase === 'done') && (
-          <div className="mt-3 flex items-center justify-between gap-3 rounded-xl p-3 text-sm" style={{ background: sentOn ? 'color-mix(in srgb, var(--lime) 18%, var(--card2))' : 'color-mix(in srgb, #f5a623 16%, var(--card2))' }}>
-            <span className="font-semibold">{sentOn ? `Sent to ${order.customer.name} on ${new Date(sentOn + 'T12:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : `Not sent to ${order.customer.name} yet`}</span>
-            <button type="button" onClick={() => void markSent(!sentOn)} className="underline font-semibold whitespace-nowrap">{sentOn ? 'Undo' : 'Mark as sent'}</button>
-          </div>
-        )}
-
-        {needId && (
-          <div className="mt-3 rounded-xl k-card2 p-3 space-y-2">
-            <p className="text-sm">Paste the Google client ID once. It is saved for every phone and computer.</p>
-            <input value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="1234-abc.apps.googleusercontent.com" className="w-full rounded-lg k-card px-3 py-2 text-sm" />
-            <button onClick={saveClientId} disabled={!clientId.trim()} className="k-btn k-btn-lime px-4 py-2 text-sm disabled:opacity-40">Save and upload</button>
-          </div>
-        )}
-
-        {!isPhone && (phase === 'review' || phase === 'done') && (
-          <div className="mt-3 rounded-xl k-card2 p-3 text-sm space-y-2">
-            <ol className="list-decimal pl-5 space-y-1">
-              <li>Press <b>Send video on WhatsApp</b>, then click <b>Copy</b>.</li>
-              <li>Press <b>Open chat</b> below, then <b>Cmd+V</b> and <b>Enter</b>. The video goes.</li>
-              {eligible && <li>Come back, press <b>Copy the warranty card picture</b>, go to the chat, <b>Cmd+V</b> and <b>Enter</b>. The card goes.</li>}
-            </ol>
-            <button onClick={openChat} className="k-btn k-btn-ghost px-4 py-2.5 text-sm w-full"><MessageCircle className="w-4 h-4" /> Open {order.customer.name}'s WhatsApp chat</button>
-            {eligible && cardBlob && (
-              <button type="button" onClick={async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': cardBlob })]); setError('Warranty card copied. Paste it in the chat with Cmd+V.'); } catch { setError('This browser could not copy the picture.'); } }} className="k-btn k-btn-ghost px-4 py-2.5 text-sm w-full">Copy the warranty card picture</button>
+        {/* body */}
+        <div className="flex-1 overflow-y-auto px-5 pb-4 space-y-3">
+          <div className="rounded-2xl overflow-hidden bg-black aspect-[4/3] max-h-[42vh] w-full relative flex items-center justify-center">
+            {stage === 'send' && previewUrl ? (
+              <video key="review" src={previewUrl} controls playsInline onError={() => setPreviewFailed(true)} className="w-full h-full object-contain" />
+            ) : stage === 'send' ? (
+              <div className="text-center px-6 space-y-3">
+                <p className="text-sm text-white/80">This video is saved in Google Drive. It is not on this device yet.</p>
+                <button type="button" onClick={() => void loadFromDrive()} disabled={sending} className="k-btn k-btn-lime px-5 py-2.5 text-sm">{sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CloudUpload className="w-4 h-4" />} Get the video</button>
+              </div>
+            ) : (
+              <video key="live" ref={videoRef} playsInline muted className="w-full h-full object-cover" />
             )}
-            {blob && <a href={previewUrl} download={`ZAYLOW packing ${order.id}.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`} className="block text-center text-xs underline k-muted">Download the video file (only if you need it)</a>}
+            {phase === 'idle' && (lenses.length > 1 || (zoomCap && zoomCap.min <= 0.5)) && (
+              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-2">
+                {(['0.5x', '1x'] as const).map((k) => (
+                  <button key={k} type="button" onClick={() => void pickLens(k)} className="rounded-full px-4 py-2 text-sm font-bold" style={{ background: lens === k ? 'var(--lime)' : 'rgba(0,0,0,.55)', color: lens === k ? '#000' : '#fff' }}>{k}</button>
+                ))}
+              </div>
+            )}
+            {previewFailed && stage === 'send' && blob && (
+              <div className="absolute inset-0 bg-black flex flex-col items-center justify-center gap-3 px-6 text-center text-white">
+                <p className="text-sm">Recorded ({(blob.size / 1048576).toFixed(1)} MB). This device cannot play the preview here, but the video is fine and will send.</p>
+                <a href={previewUrl} target="_blank" rel="noreferrer" className="underline text-sm">Try to open the preview</a>
+              </div>
+            )}
+            {phase === 'recording' && <span className="absolute top-3 left-3 flex items-center gap-2 rounded-full bg-black/60 text-white text-xs font-semibold px-3 py-1"><Circle className="w-3 h-3 fill-red-500 text-red-500 animate-pulse" /> {mm}</span>}
+            {phase === 'idle' && !streamRef.current && <p className="absolute text-white/80 text-sm px-6 text-center">Opening the camera...</p>}
           </div>
-        )}
-        <div className="mt-4 flex flex-wrap gap-2">
-          {phase === 'idle' && <button onClick={start} className="k-btn k-btn-lime px-5 py-3 text-sm flex-1"><Circle className="w-4 h-4 fill-current" /> Record</button>}
-          {phase === 'recording' && <button onClick={stop} className="k-btn px-5 py-3 text-sm flex-1 text-white" style={{ background: 'var(--bad)' }}><Square className="w-4 h-4 fill-current" /> Stop</button>}
-          {phase === 'review' && <>
-            <button onClick={sendWhatsApp} disabled={sending} className="k-btn k-btn-lime px-5 py-3 text-sm w-full disabled:opacity-60">{sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageCircle className="w-4 h-4" />} Send video on WhatsApp</button>
-            <button onClick={again} className="k-btn k-btn-ghost px-4 py-3 text-sm flex-1"><RotateCcw className="w-4 h-4" /> Record again</button>
-            <button onClick={save} className="k-btn k-btn-ghost px-4 py-3 text-sm flex-1"><Upload className="w-4 h-4" /> Save to Drive</button>
-          </>}
-          {phase === 'saving' && <button disabled className="k-btn k-btn-lime px-5 py-3 text-sm flex-1 opacity-70"><Loader2 className="w-4 h-4 animate-spin" /> Saving to Drive...</button>}
-          {phase === 'done' && <>
-            <button onClick={() => { setBlob(null); setPreviewUrl(''); setPhase('idle'); setFileId(''); void startCamera(); }} className="k-btn k-btn-ghost px-4 py-3 text-sm"><RotateCcw className="w-4 h-4" /> Record new</button>
-            <button onClick={sendWhatsApp} disabled={sending} className="k-btn k-btn-lime px-5 py-3 text-sm flex-1 disabled:opacity-60">{sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageCircle className="w-4 h-4" />} Send video on WhatsApp</button>
-          </>}
+
+          {stage === 'record' && <p className="text-sm k-muted">{phase === 'recording' ? 'Recording. Press Stop when the parcel is packed.' : 'Choose the lens, then press Record and pack the parcel in front of the camera.'}</p>}
+
+          {stage === 'send' && (
+            <div className="flex flex-wrap gap-2">
+              <Chip ok text="Recorded" />
+              <Chip ok={saved} text={saved ? 'Backed up' : 'Not backed up'} action={saved ? undefined : 'Back up'} onAction={save} busy={phase === 'saving'} />
+              <Chip ok={!!sentOn} text={sentOn ? `Sent ${sentLabel}` : 'Not sent'} action={sentOn ? 'Undo' : 'Mark sent'} onAction={() => void markSent(!sentOn)} />
+            </div>
+          )}
+
+          {eligible && (
+            <>
+              <div aria-hidden="true" style={{ position: 'fixed', left: -10000, top: 0, pointerEvents: 'none' }}>
+                <WarrantyCard innerRef={cardRef} {...warrantyCardProps(order)} size="thermal" productImage="/warranty-product-belt.png" />
+              </div>
+              {stage === 'send' && (
+                <label className="flex items-center gap-3 rounded-xl k-card2 px-3 py-2.5 text-sm cursor-pointer">
+                  <input type="checkbox" checked={attachCard} onChange={(e) => setAttachCard(e.target.checked)} className="w-4 h-4" style={{ accentColor: 'var(--lime)' }} />
+                  <span className="flex-1"><b>Warranty card picture</b> goes with the video</span>
+                  <span className="text-xs k-muted">{cardBlob ? 'Ready' : 'Getting ready...'}</span>
+                </label>
+              )}
+            </>
+          )}
+
+          {needId && (
+            <div className="rounded-xl k-card2 p-3 space-y-2">
+              <p className="text-sm">Paste the Google client ID once. It is saved for every phone and computer.</p>
+              <input value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="1234-abc.apps.googleusercontent.com" className="w-full rounded-lg k-card px-3 py-2 text-sm" />
+              <button onClick={saveClientId} disabled={!clientId.trim()} className="k-btn k-btn-lime px-4 py-2 text-sm disabled:opacity-40">Save and upload</button>
+            </div>
+          )}
+
+          {error && <p role="alert" className="rounded-xl p-3 text-sm font-medium" style={{ background: 'color-mix(in srgb, var(--bad) 16%, var(--card2))', color: 'var(--ink)' }}>{error}</p>}
+          {note && <p role="status" className="rounded-xl p-3 text-sm" style={{ background: 'var(--card2)' }}>{note}</p>}
+
+          {stage === 'send' && !isPhone && (
+            <details open className="rounded-xl k-card2 p-3 text-sm">
+              <summary className="font-semibold cursor-pointer">On this computer</summary>
+              <ol className="list-decimal pl-5 mt-2 space-y-1 k-muted">
+                <li>Press <b>Send on WhatsApp</b>, then click <b>Copy</b>.</li>
+                <li>Press <b>Open chat</b>, then <b>Cmd+V</b> and <b>Enter</b>.</li>
+                {eligible && <li>Press <b>Copy warranty card</b>, then <b>Cmd+V</b> and <b>Enter</b> in the chat.</li>}
+              </ol>
+              <div className="mt-3 grid grid-cols-1 gap-2">
+                <button type="button" onClick={openChat} className="k-btn k-btn-ghost px-4 py-2.5 text-sm"><MessageCircle className="w-4 h-4" /> Open {order.customer.name}'s chat</button>
+                {eligible && cardBlob && (
+                  <button type="button" onClick={async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': cardBlob })]); setError(''); setNote('Warranty card copied. Paste it in the chat with Cmd+V.'); } catch { setError('This browser could not copy the picture.'); } }} className="k-btn k-btn-ghost px-4 py-2.5 text-sm">Copy warranty card</button>
+                )}
+                {blob && <a href={previewUrl} download={`ZAYLOW packing ${order.id}.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`} className="text-center text-xs underline k-muted">Download the video file (only if you need it)</a>}
+              </div>
+            </details>
+          )}
+        </div>
+
+        {/* actions stay in view */}
+        <div className="px-5 py-4 border-t k-rule space-y-2" style={{ background: 'var(--card)' }}>
+          {phase === 'idle' && <button onClick={start} disabled={!streamRef.current} className="k-btn k-btn-lime px-5 py-3.5 text-base w-full disabled:opacity-50"><Circle className="w-4 h-4 fill-current" /> Record</button>}
+          {phase === 'recording' && <button onClick={stop} className="k-btn px-5 py-3.5 text-base w-full text-white" style={{ background: 'var(--bad)' }}><Square className="w-4 h-4 fill-current" /> Stop</button>}
+          {stage === 'send' && (
+            <>
+              <button onClick={sendWhatsApp} disabled={sending || phase === 'saving'} className="k-btn k-btn-lime px-5 py-3.5 text-base w-full disabled:opacity-60">{sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Send on WhatsApp</button>
+              <div className="grid grid-cols-2 gap-2">
+                <button onClick={() => { setBlob(null); setPreviewUrl(''); setFileId(''); setPhase('idle'); setError(''); setNote(''); void startCamera(); }} className="k-btn k-btn-ghost px-4 py-3 text-sm"><RotateCcw className="w-4 h-4" /> Record again</button>
+                <button onClick={onClose} className={`k-btn px-4 py-3 text-sm font-bold ${sentOn ? '' : 'k-btn-ghost'}`} style={sentOn ? { background: 'var(--ink)', color: 'var(--bg)' } : undefined}><CheckCheck className="w-4 h-4" /> Finish</button>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>
