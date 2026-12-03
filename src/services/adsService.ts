@@ -15,7 +15,9 @@ export const SETTING_LABEL: Record<keyof Settings, string> = {
 };
 
 /** Free gifts for influencers: not a sale, so they stay out of money, profit and the missing-amount list. */
-export const isInfluencerOrder = (o: { notes?: string }) => /INF:/.test(o.notes || '');
+/** Free gifts (INF:) and pre-booked orders still waiting for payment (HOLD:) are not sales: they stay out of every count. */
+export const isInfluencerOrder = (o: { notes?: string }) => /INF:|HOLD:/.test(o.notes || '');
+export const isHeldOrder = (o: { notes?: string }) => /HOLD:/.test(o.notes || '');
 
 const num = (v: unknown) => (v === null || v === undefined || v === '' ? 0 : Number(v) || 0);
 export const adsError = (e: any): string => {

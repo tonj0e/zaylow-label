@@ -321,7 +321,7 @@ export function App() {
       const tg = loadTelegramConfig();
       if (tg.botToken && tg.chatId) {
         const order = updatedOrders.find(o => o.id === id);
-        if (order && !/INF:/.test(order.notes || '')) {
+        if (order && !/INF:|HOLD:/.test(order.notes || '')) {
           if (status === 'Delivered') {
             sendTelegramMessage(tg.botToken, tg.chatId,
               TelegramMessages.orderDelivered(order, new Date().toISOString()));
@@ -369,7 +369,7 @@ export function App() {
       const tg = loadTelegramConfig();
       if (tg.botToken && tg.chatId) {
         const order = updatedOrders.find(o => o.id === id);
-        if (order && !/INF:/.test(order.notes || '')) {
+        if (order && !/INF:|HOLD:/.test(order.notes || '')) {
           sendTelegramMessage(tg.botToken, tg.chatId,
             TelegramMessages.orderShipped(order, trackingNumber));
         }

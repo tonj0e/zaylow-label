@@ -94,7 +94,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
   const stats = useMemo(() => {
     const start = new Date(); start.setHours(0, 0, 0, 0);
     const t = start.getTime();
-    const live = orders.filter((o) => o.status !== 'Cancelled');
+    const live = orders.filter((o) => o.status !== 'Cancelled' && !/HOLD:/.test(o.notes || ''));
     const day = 86_400_000;
     const week = Array.from({ length: 7 }, (_, i) => {
       const from = t - (6 - i) * day;
@@ -300,6 +300,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                     <div className="order-2 lg:order-2 flex-1 lg:flex-none min-w-0">
                       <p className="font-mono font-bold text-sm">{o.id}</p>
                       <p className="text-xs k-muted">{new Date(o.createdAt).toLocaleDateString('en-IN')}</p>
+                      {/HOLD:/.test(o.notes || '') && <span className="inline-block mt-1 text-[11px] font-bold rounded-full px-2 py-0.5" style={{ background: 'color-mix(in srgb, #f5a623 22%, var(--card2))' }}>Pre-booked, not paid</span>}
                     </div>
 
                     <label className="order-3 lg:order-7 flex items-center gap-2">
