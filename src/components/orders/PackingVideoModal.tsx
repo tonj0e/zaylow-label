@@ -32,11 +32,15 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose,
   const [sending, setSending] = useState(false);
   const [camTick, setCamTick] = useState(0);
   const [previewFailed, setPreviewFailed] = useState(false);
+  const [lenses, setLenses] = useState<{ key: '0.5x' | '1x'; id: string }[]>([]);
+  const [lens, setLens] = useState<'0.5x' | '1x' | ''>('');
+  const [zoomCap, setZoomCap] = useState<{ min: number; max: number } | null>(null);
 
   const stopStream = () => { streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null; if (videoRef.current) videoRef.current.srcObject = null; };
 
   useEffect(() => {
     void DriveService.getClientId().then(setClientId);
+    if (!existingId) void startCamera();
     if (existingId) void VideoCache.get(order.id).then((b) => { if (b) { setBlob(b); setPreviewUrl(URL.createObjectURL(b)); } });
     return () => { stopStream(); window.clearInterval(timer.current); };
   }, []);
@@ -47,18 +51,59 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose,
     if (v && st && v.srcObject !== st) { v.srcObject = st; v.muted = true; void v.play().catch(() => {}); }
   }, [phase, camTick]);
 
-  const startCamera = async () => {
+  const deviceRef = useRef<string>('');
+
+  /** Opens the camera. deviceId picks a lens (the 0.5x ultra wide or the 1x main camera); otherwise the back camera. */
+  const startCamera = async (deviceId?: string, noSwitch = false) => {
     setError('');
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 854 }, height: { ideal: 480 } }, audio: true });
+      const wanted = deviceId ?? deviceRef.current;
+      const video: MediaTrackConstraints = wanted
+        ? { deviceId: { exact: wanted }, width: { ideal: 1280 }, height: { ideal: 720 } }
+        : { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } };
+      if (streamRef.current) stopStream();
+      const stream = await navigator.mediaDevices.getUserMedia({ video, audio: true });
       streamRef.current = stream;
       setCamTick((n) => n + 1);
-      if (videoRef.current) { videoRef.current.srcObject = stream; videoRef.current.muted = true; void videoRef.current.play(); }
+      if (videoRef.current) { videoRef.current.srcObject = stream; videoRef.current.muted = true; void videoRef.current.play().catch(() => {}); }
+
+      // lenses: the phone names them after permission is given ("Back Ultra Wide Camera" is the 0.5x)
+      const track = stream.getVideoTracks()[0];
+      const caps: any = (track as any).getCapabilities ? (track as any).getCapabilities() : {};
+      setZoomCap(caps?.zoom ? { min: Number(caps.zoom.min), max: Number(caps.zoom.max) } : null);
+      const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+      const ultra = devs.find((d) => /ultra/i.test(d.label));
+      const main = devs.find((d) => /back/i.test(d.label) && !/ultra|tele|dual|triple/i.test(d.label));
+      const list: { key: '0.5x' | '1x'; id: string }[] = [];
+      if (ultra) list.push({ key: '0.5x', id: ultra.deviceId });
+      if (main) list.push({ key: '1x', id: main.deviceId });
+      setLenses(list);
+      const now = track.getSettings().deviceId || '';
+      if (ultra && now === ultra.deviceId) setLens('0.5x');
+      else if (main && now === main.deviceId) setLens('1x');
+      else {
+        setLens(list.length ? '1x' : '');
+        // a phone that opened a blended camera: use the plain 1x one so the picture is not zoomed in
+        if (main && !noSwitch && !wanted) { deviceRef.current = main.deviceId; return await startCamera(main.deviceId, true); }
+      }
       return true;
     } catch {
       setError('The camera did not open. Allow camera and microphone for this site, then try again.');
       return false;
     }
+  };
+
+  const pickLens = async (key: '0.5x' | '1x') => {
+    if (phase !== 'idle') return;
+    const track = streamRef.current?.getVideoTracks()[0];
+    // phones that zoom the one camera (Android)
+    if (zoomCap && track && (zoomCap.min <= 0.5 || key === '1x') && !lenses.length) {
+      try { await track.applyConstraints({ advanced: [{ zoom: key === '0.5x' ? Math.max(zoomCap.min, 0.5) : 1 } as any] }); setLens(key); return; } catch { /* use the lens way */ }
+    }
+    const l = lenses.find((x) => x.key === key);
+    if (!l) return;
+    deviceRef.current = l.id;
+    await startCamera(l.id, true);
   };
 
   const start = async () => {
@@ -159,6 +204,13 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, onClose,
             <a href={driveLink(fileId)} target="_blank" rel="noreferrer" className="text-white text-sm underline px-6 text-center">Video saved. Tap to watch it.</a>
           ) : (
             <video key="live" ref={videoRef} playsInline muted className="w-full h-full object-cover" />
+          )}
+          {phase === 'idle' && (lenses.length > 1 || (zoomCap && zoomCap.min <= 0.5)) && (
+            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-2">
+              {(['0.5x', '1x'] as const).map((k) => (
+                <button key={k} type="button" onClick={() => void pickLens(k)} className="rounded-full px-4 py-2 text-sm font-bold" style={{ background: lens === k ? 'var(--lime)' : 'rgba(0,0,0,.55)', color: lens === k ? '#000' : '#fff' }}>{k}</button>
+              ))}
+            </div>
           )}
           {previewFailed && (phase === 'review' || phase === 'done') && blob && (
             <div className="absolute inset-0 bg-black flex flex-col items-center justify-center gap-3 px-6 text-center text-white">
