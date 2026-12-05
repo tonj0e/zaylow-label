@@ -445,6 +445,40 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const [showVariantDays, setShowVariantDays] = useState(false);
+  // Premium and Normal Period Massager orders: for the chosen period, by day, and by month
+  const variants = useMemo(() => {
+    const isPremium = (o: Order) => /premium/i.test(o.item?.productName || '');
+    const live = orders.filter((o) => o.status !== 'Cancelled');
+    const today = new Date();
+    const blank = () => ({ premium: 0, normal: 0, premiumUnits: 0, normalUnits: 0 });
+    const add = (t: ReturnType<typeof blank>, o: Order) => {
+      const q = Math.max(1, Number(o.item?.quantity) || 1);
+      if (isPremium(o)) { t.premium += 1; t.premiumUnits += q; } else { t.normal += 1; t.normalUnits += q; }
+    };
+    const days: { key: string; label: string; premium: number; normal: number }[] = [];
+    for (let i = rLen - 1 + rOffset; i >= rOffset; i--) {
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+      days.push({ key: dayKey(d), label: d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), premium: 0, normal: 0 });
+    }
+    const dayMap = new Map(days.map((d) => [d.key, d]));
+    const total = blank();
+    live.forEach((o) => {
+      const d = dayMap.get(dayKey(new Date(o.createdAt)));
+      if (!d) return;
+      add(total, o);
+      if (isPremium(o)) d.premium += 1; else d.normal += 1;
+    });
+    const monthRows: (ReturnType<typeof blank> & { key: string; label: string })[] = [];
+    for (let i = 0; i < 6; i++) {
+      const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
+      monthRows.push({ key: `${d.getFullYear()}-${d.getMonth()}`, label: d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }), ...blank() });
+    }
+    const monthMap = new Map(monthRows.map((r) => [r.key, r]));
+    live.forEach((o) => { const c = new Date(o.createdAt); const r = monthMap.get(`${c.getFullYear()}-${c.getMonth()}`); if (r) add(r, o); });
+    return { total, days, monthRows };
+  }, [orders, rOffset, rLen]);
+
   const m = useMemo(() => {
     const now = Date.now();
     const live = orders.filter((o) => o.status !== 'Cancelled');
@@ -884,6 +918,65 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 ))}
               </div>
               <div className="max-md:hidden">{profitPanel}</div>
+            </section>
+            <section className="k-card p-4 sm:p-5 xl:col-span-3 min-w-0" aria-label="Premium and Normal orders">
+              <div className="flex items-center justify-between gap-3 md:flex-wrap mb-4">
+                <h3 className="k-display text-xl font-bold">Premium and Normal<span className="max-md:hidden font-medium k-muted text-base">, {rangeText}</span></h3>
+                {rangeToggle}
+              </div>
+              {(() => {
+                const P = variants.total.premium, N = variants.total.normal, all = Math.max(1, P + N);
+                const pct = Math.round((P / all) * 100);
+                return (
+                  <div className="grid grid-cols-1 lg:grid-cols-5 gap-5 lg:gap-8">
+                    <div className="lg:col-span-2 min-w-0">
+                      <div className="flex h-3 rounded-full overflow-hidden" style={{ background: 'color-mix(in srgb, currentColor 8%, transparent)' }} role="img" aria-label={`${P} Premium, ${N} Normal`}>
+                        <span style={{ width: `${(P / all) * 100}%`, background: 'var(--lime)' }} />
+                        <span style={{ width: `${(N / all) * 100}%`, background: 'var(--warn)' }} />
+                      </div>
+                      <div className="grid grid-cols-2 gap-4 mt-4">
+                        {[{ name: 'Premium', n: P, units: variants.total.premiumUnits, share: pct, color: 'var(--lime)' }, { name: 'Normal', n: N, units: variants.total.normalUnits, share: P + N ? 100 - pct : 0, color: 'var(--warn)' }].map((c) => (
+                          <div key={c.name} className="min-w-0">
+                            <p className="text-sm k-muted flex items-center gap-2"><i className="w-2.5 h-2.5 rounded-full" style={{ background: c.color }} />{c.name}</p>
+                            <p className="k-display font-bold tabular-nums leading-none mt-1.5" style={{ fontSize: 'clamp(2rem, 4vw, 2.8rem)' }}>{c.n}</p>
+                            <p className="text-xs k-muted mt-1.5">{c.share}% of orders{c.units !== c.n ? ` · ${c.units} pieces` : ''}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="lg:col-span-3 min-w-0 overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead><tr className="text-left text-xs k-muted"><th className="pb-1.5 pr-3 font-medium">Month</th><th className="pb-1.5 pr-3 font-medium text-right">Premium</th><th className="pb-1.5 pr-3 font-medium text-right">Normal</th><th className="pb-1.5 font-medium text-right">Total</th></tr></thead>
+                        <tbody>
+                          {variants.monthRows.map((r) => (
+                            <tr key={r.key} className="border-t" style={{ borderColor: 'color-mix(in srgb, currentColor 10%, transparent)' }}>
+                              <td className="py-1.5 pr-3 whitespace-nowrap">{r.label}</td>
+                              <td className="py-1.5 pr-3 text-right tabular-nums font-semibold">{r.premium}</td>
+                              <td className="py-1.5 pr-3 text-right tabular-nums font-semibold">{r.normal}</td>
+                              <td className="py-1.5 text-right tabular-nums k-muted">{r.premium + r.normal}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })()}
+              {rLen <= 31 && (
+                <div className="mt-4 pt-3 border-t" style={{ borderColor: 'color-mix(in srgb, currentColor 10%, transparent)' }}>
+                  <button type="button" onClick={() => setShowVariantDays((v) => !v)} aria-expanded={showVariantDays} className="text-sm font-semibold underline underline-offset-2">{showVariantDays ? 'Hide day by day' : 'Show day by day'}</button>
+                  {showVariantDays && (
+                    <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-1.5 max-h-72 overflow-y-auto pr-1">
+                      {variants.days.slice().reverse().map((d) => (
+                        <div key={d.key} className="flex items-baseline justify-between gap-3 text-sm border-b pb-1" style={{ borderColor: 'color-mix(in srgb, currentColor 8%, transparent)' }}>
+                          <span className="k-muted text-xs">{d.label}</span>
+                          <span className="tabular-nums text-xs"><b>{d.premium}</b> Premium · <b>{d.normal}</b> Normal</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </section>
             <section className="xl:col-span-3 min-w-0" aria-label="Month by month">
               <div className="flex items-end justify-between gap-3 flex-wrap mb-3 px-1">
