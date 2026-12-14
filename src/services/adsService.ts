@@ -17,6 +17,8 @@ export const SETTING_LABEL: Record<keyof Settings, string> = {
 /** Free gifts for influencers: not a sale, so they stay out of money, profit and the missing-amount list. */
 /** Free gifts (INF:) and pre-booked orders still waiting for payment (HOLD:) are not sales: they stay out of every count. */
 export const isInfluencerOrder = (o: { notes?: string }) => /INF:|HOLD:/.test(o.notes || '');
+/** A free replacement sent to a customer: not a sale and not an order in the counts, but the unit, packing and shipping cost money. */
+export const isReplacementOrder = (o: { notes?: string }) => /REPL:/.test(o.notes || '');
 export const isHeldOrder = (o: { notes?: string }) => /HOLD:/.test(o.notes || '');
 
 const num = (v: unknown) => (v === null || v === undefined || v === '' ? 0 : Number(v) || 0);
@@ -184,6 +186,11 @@ export const buildStats = (orders: Order[], spend: Map<string, number>, s: Setti
     const v = orderValue(o, s, prices);
     const qty = Math.max(1, num(o.item?.quantity) || 1);
     const ship = tariffs.get((o.trackingNumber || '').toUpperCase()) ?? s.shipping;
+    if (isReplacementOrder(o)) { // only its cost counts, once it is delivered or came back
+      if (o.status === 'Delivered' || o.status === 'Claims') { const c = s.product_cost * qty + packingFor(0, s) + ship; r.costs += c; r.profitBeforeAds -= c; }
+      else if (o.status === 'Returned') { const c = packingFor(0, s) + ship + s.return_shipping; r.costs += c; r.profitBeforeAds -= c; }
+      return;
+    }
     r.orders += 1;
     if (o.status === 'Delivered' || o.status === 'Claims') { // a claim is opened on a parcel that was already delivered
       const c = (/REBOOK:/.test(o.notes || '') ? 0 : s.product_cost * qty) + packingFor(v, s) + ship; // a rebooked parcel reuses the returned unit

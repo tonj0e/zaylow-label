@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import type { Order, OrderStatus, CompanySettings } from '../../types';
 import { PackingVideoModal } from './PackingVideoModal';
-import { Printer, FileDown, Trash2, ChevronLeft, ChevronRight, Download, Award, ScanLine, CheckCircle2, Video, X, ListPlus, Pencil, CalendarDays, PackageCheck, Truck } from 'lucide-react';
+import { Printer, FileDown, Trash2, ChevronLeft, ChevronRight, Download, Award, ScanLine, CheckCircle2, Video, X, ListPlus, Pencil, CalendarDays, PackageCheck, Truck, PackagePlus } from 'lucide-react';
 import { TrackingModal } from './TrackingModal';
 import { TrackingScannerModal } from './TrackingScannerModal';
 import { OrderEditModal } from './OrderEditModal';
@@ -30,6 +30,8 @@ interface OrdersViewProps {
   onNavigateToWarrantyCard?: (order: Order) => void;
   /** Payment arrived for a pre-booked order: it becomes a normal order dated today. */
   onMarkPaid?: (id: string) => Promise<boolean>;
+  /** Send a free replacement to this order's customer. */
+  onReplace?: (order: Order) => void;
 }
 
 const PAGE = 15;
@@ -51,7 +53,7 @@ const IconBtn: React.FC<{ label: string; onClick: () => void; disabled?: boolean
 
 export const OrdersView: React.FC<OrdersViewProps> = ({
   orders: allOrders, loading, settings, searchQuery, statusFilter, setStatusFilter, onOpenOrderModal: _onOpenOrderModal, onNavigateToGenerator,
-  onAddToQueue, onDownloadBulkPDF, onDeleteOrder, onUpdateStatus, onUpdateTracking, onEditOrder, onNavigateToWarrantyCard, onMarkPaid,
+  onAddToQueue, onDownloadBulkPDF, onDeleteOrder, onUpdateStatus, onUpdateTracking, onEditOrder, onNavigateToWarrantyCard, onMarkPaid, onReplace,
 }) => {
   // pre-booked orders (HOLD:) wait in their own section and are not counted until they are paid
   const orders = useMemo(() => allOrders.filter((o) => !/HOLD:/.test(o.notes || '')), [allOrders]);
@@ -73,7 +75,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
   const [sentVideos, setSentVideos] = useState<Record<string, string | null>>({});
   const sentOf = (o: Order) => (o.id in sentVideos ? sentVideos[o.id] || '' : (o.notes || '').match(/PKS:(\d{4}-\d{2}-\d{2})/)?.[1] || '');
   const videoOf = (o: Order) => savedVideos[o.id] || (o.notes || '').match(/PKV:([^\s|]+)/)?.[1] || '';
-  const needsScan = (o: Order) => /WEB:1/.test(o.notes || '') && !o.cartonId;
+  const needsScan = (o: Order) => /WEB:1|CRM:1/.test(o.notes || '') && !o.cartonId;
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(1);
 
@@ -312,6 +314,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                       {(videoOf(o) || sentOf(o)) && (sentOf(o)
                         ? <span className="inline-block mt-1 mr-1 text-[11px] font-bold rounded-full px-2 py-0.5" style={{ background: 'color-mix(in srgb, var(--lime) 24%, var(--card2))' }}>Video sent ✓</span>
                         : <span className="inline-block mt-1 mr-1 text-[11px] font-bold rounded-full px-2 py-0.5" style={{ background: 'color-mix(in srgb, #f5a623 22%, var(--card2))' }}>Video not sent</span>)}
+                      {/REPL:/.test(o.notes || '') && <span className="inline-block mt-1 mr-1 text-[11px] font-bold rounded-full px-2 py-0.5" style={{ background: 'color-mix(in srgb, #8b5cf6 22%, var(--card2))' }}>Free replacement for {(o.notes || '').match(/REPL:([^\s|]+)/)?.[1]}</span>}
                       {/HOLD:/.test(o.notes || '') && <span className="inline-block mt-1 text-[11px] font-bold rounded-full px-2 py-0.5" style={{ background: 'color-mix(in srgb, #f5a623 22%, var(--card2))' }}>Pre-booked, not paid</span>}
                     </div>
 
@@ -348,6 +351,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                       {/HOLD:/.test(o.notes || '') && onMarkPaid && <button onClick={() => { void onMarkPaid(o.id); }} className="k-btn k-btn-lime px-4 h-9 text-xs" title="The customer paid: make it a normal order dated today">Paid</button>}
                       <button onClick={() => { if (needsScan(o)) { setScanFirst(true); setEditOrder(o); } else onNavigateToGenerator(o); }} className="k-btn k-btn-outline-green px-4 h-9 text-xs" title={needsScan(o) ? 'Check the address, scan the product, then print' : 'Open the label to print'}><Printer className="w-4 h-4" /> Print</button>
                       <IconBtn label={sentOf(o) ? 'Packing video sent. Open it' : videoOf(o) ? 'Packing video saved, not sent yet' : 'Record the packing video'} onClick={() => setVideoOrder(o)}><Video className="w-4 h-4" style={sentOf(o) ? { color: 'var(--lime)' } : videoOf(o) ? { color: '#f5a623' } : undefined} /></IconBtn>
+                      {onReplace && (o.status === 'Delivered' || o.status === 'Claims') && !/REPL:|HOLD:/.test(o.notes || '') && <IconBtn label="Send a free replacement" onClick={() => onReplace(o)}><PackagePlus className="w-4 h-4" /></IconBtn>}
                       <IconBtn label="Edit customer or address" onClick={() => setEditOrder(o)}><Pencil className="w-4 h-4" /></IconBtn>
                       <IconBtn label="Download label as PNG" onClick={() => download(o)} disabled={downloadingId === o.id}><Download className="w-4 h-4" /></IconBtn>
                       {onNavigateToWarrantyCard && <IconBtn label="Print 1-year warranty card" onClick={() => onNavigateToWarrantyCard(o)}><Award className="w-4 h-4" /></IconBtn>}

@@ -6,7 +6,7 @@ import { useCached } from '../../hooks/useCached';
 import { TrackingScannerModal } from '../orders/TrackingScannerModal';
 import { orderValue } from '../../utils/orderValue';
 import { loadShared, saveShared } from '../../services/sharedStore';
-import { AdsService, buildStats, isInfluencerOrder, orderValue as adsOrderValue, DEFAULT_SETTINGS, type Settings } from '../../services/adsService';
+import { AdsService, buildStats, isInfluencerOrder, isReplacementOrder, orderValue as adsOrderValue, DEFAULT_SETTINGS, type Settings } from '../../services/adsService';
 import { PriceService } from '../../services/priceService';
 import {
   Printer,
@@ -332,7 +332,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onUpdateTracking,
 }) => {
   // Free gifts for influencers are not sales: keep them out of every count and sum on this page.
-  const orders = useMemo(() => rawOrders.filter((o) => !isInfluencerOrder(o)), [rawOrders]);
+  const orders = useMemo(() => rawOrders.filter((o) => !isInfluencerOrder(o) && !isReplacementOrder(o)), [rawOrders]);
   const [tab, setTab] = useState<Tab>('overview');
   const [range, setRange] = useState<Range>('30');
   const [customDays, setCustomDays] = useState(18);
@@ -368,7 +368,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const amt = (st: string[]) => list.filter((o) => st.includes(o.status)).reduce((n, o) => n + adsOrderValue(o, costCtx.s, costCtx.p), 0);
     const cnt = (st: string[]) => list.filter((o) => st.includes(o.status)).length;
     const live2 = list.filter((o) => o.status !== 'Cancelled');
-    const st = buildStats(list, new Map(), costCtx.s, () => 'all', costCtx.t, costCtx.p)[0];
+    // free replacements are not counted as orders, but their cost still reduces the profit
+    const repl = rawOrders.filter((o) => isReplacementOrder(o) && keys.has(dayKey(new Date(o.createdAt))));
+    const st = buildStats([...list, ...repl], new Map(), costCtx.s, () => 'all', costCtx.t, costCtx.p)[0];
     return {
       total: list.length, cancelled: cnt(['Cancelled']), delivered: cnt(['Delivered', 'Claims']), returned: cnt(['Returned']),
       open: list.length - cnt(['Cancelled', 'Delivered', 'Claims', 'Returned']),
@@ -380,7 +382,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       revenue: st ? st.revenue : 0,
       costs: st ? st.costs : 0,
     };
-  }, [orders, rOffset, rLen, costCtx]);
+  }, [orders, rawOrders, rOffset, rLen, costCtx]);
   const months = useMemo(() => {
     const now = new Date();
     const out: { key: string; label: string; days: number; daysDone: number; total: number; printed: number; delivered: number; returned: number; cancelled: number; open: number }[] = [];

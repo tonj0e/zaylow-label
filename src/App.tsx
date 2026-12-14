@@ -149,6 +149,11 @@ export function App() {
   const [isOrderModalOpen, setIsOrderModalOpen] = useState<boolean>(false);
   const [influencerPreset, setInfluencerPreset] = useState<InfluencerPreset | null>(null);
   const [rebookPreset, setRebookPreset] = useState<RebookPreset | null>(null);
+  const [replacementPreset, setReplacementPreset] = useState<RebookPreset | null>(null);
+  const handleReplace = (o: Order) => {
+    setReplacementPreset({ fromId: o.id, name: o.customer.name, phone: o.customer.phone, addressLine: o.customer.addressLine, landmark: o.customer.landmark || '', city: o.customer.city, district: o.customer.district || '', state: o.customer.state || '', pinCode: o.customer.pinCode, productName: o.item.productName, qty: o.item.quantity });
+    setIsOrderModalOpen(true);
+  };
   const handleSendAgain = (o: Order) => {
     setRebookPreset({ fromId: o.id, name: o.customer.name, phone: o.customer.phone, addressLine: o.customer.addressLine, landmark: o.customer.landmark || '', city: o.customer.city, district: o.customer.district || '', state: o.customer.state || '', pinCode: o.customer.pinCode, productName: o.item.productName, qty: o.item.quantity });
     setIsOrderModalOpen(true);
@@ -540,6 +545,7 @@ export function App() {
               onUpdateTracking={handleUpdateTracking}
               onEditOrder={handleEditOrder}
               onMarkPaid={handleMarkPaid}
+              onReplace={handleReplace}
               onNavigateToWarrantyCard={(order: Order) => {
                 setSelectedOrderForWarrantyCard(order);
                 navigateTo('warranty-cards');
@@ -631,9 +637,10 @@ export function App() {
       {/* Order Creation Modal */}
       <OrderEntryModal
         isOpen={isOrderModalOpen}
-        onClose={() => { setIsOrderModalOpen(false); setInfluencerPreset(null); setRebookPreset(null); }}
+        onClose={() => { setIsOrderModalOpen(false); setInfluencerPreset(null); setRebookPreset(null); setReplacementPreset(null); }}
         influencer={influencerPreset}
         rebook={rebookPreset}
+        replacement={replacementPreset}
         onSave={handleSaveOrder}
         settings={settings}
       />
