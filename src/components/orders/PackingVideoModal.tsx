@@ -3,6 +3,7 @@ import { X, Video, Square, Circle, Upload, MessageCircle, Loader2, RotateCcw, Ch
 import type { Order } from '../../types';
 import { DriveService } from '../../services/driveService';
 import { DataService } from '../../services/dataService';
+import { supabase } from '../../services/supabase';
 import { VideoCache } from '../../services/videoCache';
 import { WarrantyCard } from '../warranty/WarrantyCard';
 import { warrantyCardProps, hasWarranty } from '../../utils/warrantyCardProps';
@@ -239,6 +240,34 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, sentOn: 
     else setNote('Use the steps below: Copy, then Open chat, then paste.');
   };
 
+  /** Sends the video (and the warranty card) straight to the customer through the WhatsApp CRM: no copy and paste. */
+  const [crmSending, setCrmSending] = useState(false);
+  const sendViaCrm = async () => {
+    setError(''); setNote('');
+    if (!blob) { const got = await loadFromDrive(); if (got) setNote('The video is ready on this device. Press Send to customer once more.'); return; }
+    setCrmSending(true);
+    try {
+      const form = new FormData();
+      form.append('video', new File([blob], `ZAYLOW packing ${order.id}.mp4`, { type: blob.type || 'video/mp4' }));
+      if (eligible && attachCard && cardBlob) form.append('card', new File([cardBlob], `warranty-${order.id}.png`, { type: 'image/png' }));
+      form.append('orderId', order.id);
+      form.append('phone', order.customer.phone || '');
+      form.append('name', order.customer.name || '');
+      form.append('text', buildMessage());
+      const { data, error: fnErr } = await (supabase as any).functions.invoke('send-video-to-crm', { body: form });
+      if (fnErr) {
+        let msg = '';
+        try { msg = (await fnErr.context?.json?.())?.error || ''; } catch { /* no body */ }
+        throw new Error(msg || 'Could not reach the sending service. Use Send on WhatsApp instead.');
+      }
+      if (data?.error) throw new Error(data.error);
+      await markSent(true);
+      setNote(data?.warning || 'Sent to the customer on WhatsApp.');
+    } catch (e: any) {
+      setError(e?.message || 'Could not send. Use Send on WhatsApp instead.');
+    } finally { setCrmSending(false); }
+  };
+
   const mm = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
   const stage = phase === 'idle' || phase === 'recording' ? 'record' : 'send';
@@ -357,7 +386,8 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, sentOn: 
           {phase === 'recording' && <button onClick={stop} className="k-btn px-5 py-3.5 text-base w-full text-white" style={{ background: 'var(--bad)' }}><Square className="w-4 h-4 fill-current" /> Stop</button>}
           {stage === 'send' && (
             <>
-              <button onClick={sendWhatsApp} disabled={sending || phase === 'saving'} className="k-btn k-btn-lime px-5 py-3.5 text-base w-full disabled:opacity-60">{sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Send on WhatsApp</button>
+              <button onClick={sendViaCrm} disabled={crmSending || sending || phase === 'saving'} className="k-btn k-btn-lime px-5 py-3.5 text-base w-full disabled:opacity-60">{crmSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {crmSending ? 'Sending...' : 'Send to customer (CRM)'}</button>
+              <button onClick={sendWhatsApp} disabled={sending || crmSending || phase === 'saving'} className="k-btn k-btn-ghost px-4 py-3 text-sm w-full disabled:opacity-60">{sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageCircle className="w-4 h-4" />} Send on WhatsApp (by hand)</button>
               {!saved && blob && (
                 <button onClick={save} disabled={phase === 'saving'} className="k-btn k-btn-ghost px-4 py-3 text-sm w-full disabled:opacity-60">
                   {phase === 'saving' ? <Loader2 className="w-4 h-4 animate-spin" /> : <CloudUpload className="w-4 h-4" />} {phase === 'saving' ? 'Saving to Google Drive...' : 'Save to Google Drive'}
