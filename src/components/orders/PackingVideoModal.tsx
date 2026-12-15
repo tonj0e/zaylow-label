@@ -169,6 +169,8 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, sentOn: 
       const id = await DriveService.upload(clientId.trim(), blob, `${order.id} - ${order.customer.name}.${ext}`);
       await DataService.setPackingVideo(order.id, id);
       setFileId(id); onSaved(order.id, id); setPhase('done');
+      // CRM orders: the video goes to the customer straight after it is saved, no extra press
+      if (/CRM:1/.test(order.notes || '') && !sentOn) void sendViaCrm(blob);
     } catch (e: any) {
       setError(e?.message || 'Could not save the video.'); setPhase('review');
     }
@@ -242,13 +244,14 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, sentOn: 
 
   /** Sends the video (and the warranty card) straight to the customer through the WhatsApp CRM: no copy and paste. */
   const [crmSending, setCrmSending] = useState(false);
-  const sendViaCrm = async () => {
+  const sendViaCrm = async (given?: Blob) => {
     setError(''); setNote('');
-    if (!blob) { const got = await loadFromDrive(); if (got) setNote('The video is ready on this device. Press Send to customer once more.'); return; }
+    const vid = given || blob;
+    if (!vid) { const got = await loadFromDrive(); if (got) setNote('The video is ready on this device. Press Send to customer once more.'); return; }
     setCrmSending(true);
     try {
       const form = new FormData();
-      form.append('video', new File([blob], `ZAYLOW packing ${order.id}.mp4`, { type: blob.type || 'video/mp4' }));
+      form.append('video', new File([vid], `ZAYLOW packing ${order.id}.mp4`, { type: vid.type || 'video/mp4' }));
       if (eligible && attachCard && cardBlob) form.append('card', new File([cardBlob], `warranty-${order.id}.png`, { type: 'image/png' }));
       form.append('orderId', order.id);
       form.append('phone', order.customer.phone || '');
@@ -386,7 +389,7 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, sentOn: 
           {phase === 'recording' && <button onClick={stop} className="k-btn px-5 py-3.5 text-base w-full text-white" style={{ background: 'var(--bad)' }}><Square className="w-4 h-4 fill-current" /> Stop</button>}
           {stage === 'send' && (
             <>
-              <button onClick={sendViaCrm} disabled={crmSending || sending || phase === 'saving'} className="k-btn k-btn-lime px-5 py-3.5 text-base w-full disabled:opacity-60">{crmSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {crmSending ? 'Sending...' : 'Send to customer (CRM)'}</button>
+              <button onClick={() => void sendViaCrm()} disabled={crmSending || sending || phase === 'saving'} className="k-btn k-btn-lime px-5 py-3.5 text-base w-full disabled:opacity-60">{crmSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {crmSending ? 'Sending...' : 'Send to customer (CRM)'}</button>
               <button onClick={sendWhatsApp} disabled={sending || crmSending || phase === 'saving'} className="k-btn k-btn-ghost px-4 py-3 text-sm w-full disabled:opacity-60">{sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageCircle className="w-4 h-4" />} Send on WhatsApp (by hand)</button>
               {!saved && blob && (
                 <button onClick={save} disabled={phase === 'saving'} className="k-btn k-btn-ghost px-4 py-3 text-sm w-full disabled:opacity-60">
