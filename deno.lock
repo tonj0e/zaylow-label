@@ -1,0 +1,49 @@
+{
+  "version": "5",
+  "redirects": {
+    "https://esm.sh/@supabase/supabase-js@2": "https://esm.sh/@supabase/supabase-js@2.120.0"
+  },
+  "remote": {
+    "https://esm.sh/@supabase/supabase-js@2.120.0": "484d542d0bfa5fdc7cd2051ba452646d88c9d420128faf83d6a19f78d53c5e24",
+    "https://esm.sh/@supabase/supabase-js@2.14.0": "c277fa7166609cff04bb767940520ccbc912e801e24094e7175fcf83c8060d20"
+  },
+  "workspace": {
+    "packageJson": {
+      "dependencies": [
+        "npm:@supabase/supabase-js@^2.110.8",
+        "npm:@types/jsbarcode@^3.11.4",
+        "npm:@types/node@^24.13.3",
+        "npm:@types/papaparse@^5.5.2",
+        "npm:@types/qrcode@^1.5.6",
+        "npm:@types/react-dom@^19.2.3",
+        "npm:@types/react@^19.2.17",
+        "npm:@vitejs/plugin-react@^6.0.3",
+        "npm:@zxing/browser@~0.2.1",
+        "npm:@zxing/library@0.23",
+        "npm:autoprefixer@^10.5.4",
+        "npm:clsx@^2.1.1",
+        "npm:dotenv@^18.0.7",
+        "npm:html-to-image@^1.11.13",
+        "npm:html2canvas@^1.4.1",
+        "npm:html5-qrcode@^2.3.8",
+        "npm:jimp@^1.6.1",
+        "npm:jsbarcode@^3.12.3",
+        "npm:jspdf@^4.2.1",
+        "npm:jsqr@^1.4.0",
+        "npm:lucide-react@^1.27.0",
+        "npm:maplibre-gl@^6.17.0",
+        "npm:oxlint@^1.71.0",
+        "npm:papaparse@^5.5.4",
+        "npm:postcss@^8.5.23",
+        "npm:qrcode@^1.5.4",
+        "npm:react-dom@^19.2.7",
+        "npm:react@^19.2.7",
+        "npm:tailwind-merge@^3.6.0",
+        "npm:tailwindcss@^3.4.19",
+        "npm:typescript@~6.0.2",
+        "npm:vite@^8.1.1",
+        "npm:xlsx@~0.18.5"
+      ]
+    }
+  }
+}
