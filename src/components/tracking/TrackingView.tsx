@@ -6,6 +6,7 @@ import { CodComingCard } from './CodComingCard';
 import { loadCodBills } from '../../utils/codBillsStore';
 import type { CodBillStore } from '../../utils/codBillsStore';
 import { DataService } from '../../services/dataService';
+import { supabase } from '../../services/supabase';
 import { FileSpreadsheet, Landmark, RefreshCw, IndianRupee, PackageCheck, Undo2, Hash, Search, MessageCircle, Check, ChevronLeft, ChevronRight, X, Settings2, Copy } from 'lucide-react';
 
 interface TrackingViewProps {
@@ -39,17 +40,31 @@ const writeJson = (key: string, value: unknown) => {
 /** First Indian mobile number found in a free-text phone field. */
 const mobileOf = (raw: string) => raw.match(/(?:\+?91[\s-]*)?([6-9]\d{9})/)?.[1] || '';
 
-const whatsappLink = (order: Order, template: string, company: string) => {
-  const mobile = mobileOf(order.customer.phone);
-  if (!mobile) return '';
-  const text = template
+const trackingText = (order: Order, template: string, company: string) =>
+  template
     .replaceAll('{name}', order.customer.name.trim())
     .replaceAll('{company}', company)
     .replaceAll('{orderId}', order.id)
     .replaceAll('{tracking}', order.trackingNumber || '')
     .replaceAll('{link}', order.trackingNumber ? `https://myspeedpost.com/track?n=${order.trackingNumber}` : '')
     .replaceAll('{amount}', order.paymentType === 'COD' ? String(order.codAmount) : '0');
+
+const whatsappLink = (order: Order, template: string, company: string) => {
+  const mobile = mobileOf(order.customer.phone);
+  if (!mobile) return '';
+  const text = trackingText(order, template, company);
   return `https://wa.me/91${mobile}?text=${encodeURIComponent(text)}`;
+};
+
+const isCrmOrder = (o: Order) => /CRM:1/.test(o.notes || '');
+
+/** Sends the tracking message to a CRM order's customer through the WhatsApp CRM. Returns an error sentence, or '' when sent. */
+const sendTrackingViaCrm = async (order: Order, text: string): Promise<string> => {
+  try {
+    const { data, error } = await (supabase as any).functions.invoke('send-text-to-crm', { body: { phone: mobileOf(order.customer.phone), name: order.customer.name || '', text } });
+    if (error) { let m = ''; try { m = (await error.context?.json?.())?.error || ''; } catch { /* no body */ } return m || 'Could not reach the sending service.'; }
+    return data?.error || '';
+  } catch (e: any) { return e?.message || 'Could not send.'; }
 };
 
 // India Post article numbers look like CL431677163IN. Other shapes are allowed, but flagged.
@@ -66,7 +81,8 @@ export const TrackingView: React.FC<TrackingViewProps> = ({ orders, settings, on
   const [template, setTemplate] = useState<string>(() => readJson(TEMPLATE_KEY, DEFAULT_TEMPLATE));
   const [editingTemplate, setEditingTemplate] = useState(false);
   const [sent, setSent] = useState<Record<string, string>>(() => readJson(SENT_KEY, {}));
-  const [toast, setToast] = useState<{ order: Order; tracking: string } | null>(null);
+  const [crmBusy, setCrmBusy] = useState('');
+  const [toast, setToast] = useState<{ order: Order; tracking: string; note?: string; done?: boolean } | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [codModal, setCodModal] = useState(false);
@@ -139,7 +155,16 @@ export const TrackingView: React.FC<TrackingViewProps> = ({ orders, settings, on
     if (o.status !== 'Shipped' && o.status !== 'Delivered' && o.status !== 'Returned') onUpdateStatus(o.id, 'Shipped');
     onUpdateTracking(o.id, value, null);
     setDrafts((d) => { const n = { ...d }; delete n[o.id]; return n; });
-    setToast({ order: { ...o, trackingNumber: value, status: 'Shipped' }, tracking: value });
+    const saved = { ...o, trackingNumber: value, status: 'Shipped' as OrderStatus };
+    setToast({ order: saved, tracking: value });
+    // CRM orders: the tracking message goes to the customer by itself
+    if (isCrmOrder(o) && mobileOf(o.customer.phone)) {
+      setToast({ order: saved, tracking: value, note: 'Sending to the customer...' });
+      void sendTrackingViaCrm(saved, trackingText(saved, template, company)).then((err) => {
+        if (!err) { markSent(o.id); setToast({ order: saved, tracking: value, note: 'Sent to the customer on WhatsApp.', done: true }); }
+        else setToast({ order: saved, tracking: value, note: err + ' Use Send on WhatsApp.' });
+      });
+    }
   };
 
   const markSent = (id: string) => {
@@ -172,6 +197,27 @@ export const TrackingView: React.FC<TrackingViewProps> = ({ orders, settings, on
     const done = !!sent[order.id];
     if (!order.trackingNumber) return null;
     if (!link) return <span className="text-xs k-muted">No mobile number</span>;
+    if (isCrmOrder(order)) {
+      // CRM orders: one press sends it through the CRM; if that fails the normal WhatsApp opens
+      return (
+        <button
+          type="button"
+          disabled={crmBusy === order.id}
+          onClick={async () => {
+            setCrmBusy(order.id);
+            const err = await sendTrackingViaCrm(order, trackingText(order, template, company));
+            setCrmBusy('');
+            if (!err) { markSent(order.id); return; }
+            window.alert(err + '\n\nWhatsApp will open so you can send it by hand.');
+            markSent(order.id); window.open(link, '_blank');
+          }}
+          className={`k-btn px-4 h-9 text-xs disabled:opacity-60 ${done ? 'k-btn-soft' : 'k-btn-lime'}`}
+          title={done ? `Sent on ${new Date(sent[order.id]).toLocaleString('en-IN')}` : 'Send the tracking message to the customer through the CRM'}
+        >
+          {done ? <Check className="w-4 h-4" /> : <MessageCircle className="w-4 h-4" />} {crmBusy === order.id ? 'Sending...' : done ? 'Sent again' : 'Send to customer'}
+        </button>
+      );
+    }
     return (
       <a
         href={link}
@@ -423,8 +469,8 @@ export const TrackingView: React.FC<TrackingViewProps> = ({ orders, settings, on
 
       {toast && (
         <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 k-card flex items-center gap-3 p-3 pl-5 shadow-2xl k-rise" style={{ borderRadius: 999, ['--i' as string]: 0 }} role="status">
-          <span className="text-sm"><strong className="font-semibold">{toast.order.customer.name}</strong> · <span className="font-mono">{toast.tracking}</span> saved</span>
-          {whatsappLink(toast.order, template, company) ? (
+          <span className="text-sm"><strong className="font-semibold">{toast.order.customer.name}</strong> · <span className="font-mono">{toast.tracking}</span> saved{toast.note ? ` · ${toast.note}` : ''}</span>
+          {toast.done || toast.note === 'Sending to the customer...' ? null : whatsappLink(toast.order, template, company) ? (
             <a href={whatsappLink(toast.order, template, company)} target="_blank" rel="noopener noreferrer" onClick={() => { markSent(toast.order.id); setToast(null); }} className="k-btn k-btn-lime px-4 h-10 text-sm"><MessageCircle className="w-4 h-4" /> Send on WhatsApp</a>
           ) : <span className="text-xs k-muted">No mobile number</span>}
           <button onClick={() => setToast(null)} aria-label="Dismiss" className="k-btn k-btn-ghost w-10 h-10"><X className="w-4 h-4" /></button>
