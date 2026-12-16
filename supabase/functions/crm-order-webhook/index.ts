@@ -112,5 +112,30 @@ Deno.serve(async (req) => {
     remarks,
   });
   if (error) return new Response(`Save failed: ${error.message}`, { status: 500 });
-  return new Response('saved');
+
+  // Pick one in-stock unit of this product and reserve it for the order (what the carton + product scan does by hand).
+  // Best effort: if nothing is in stock, or anything fails, the order stays unassigned and is scanned by hand as before.
+  let assigned = '';
+  try {
+    const { data: units } = await supabase.from('inventory_items').select('id, sku, carton_id')
+      .eq('product_name', product).eq('status', 'In Stock').not('carton_id', 'is', null).order('sku').limit(5);
+    for (const u of units || []) {
+      const { data: got } = await supabase.from('inventory_items').update({
+        order_id: inventoryId, customer_name: clean(o.name, 100), status: 'Reserved',
+        reserved_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      }).eq('id', u.id).eq('status', 'In Stock').select('id');
+      if (!got || got.length === 0) continue; // someone else took it a moment ago: try the next one
+      const { data: carton } = await supabase.from('cartons').select('location').eq('id', u.carton_id).maybeSingle();
+      const ctn = String(carton?.location || u.carton_id).replace(/\s+/g, '');
+      const prd = String(u.sku || u.id).replace(/\s+/g, '');
+      const withIds = remarks.replace(/(QTY:\d+(?: ADV:\d+)?)/, `$1 CTN:${ctn} PRD:${prd}`);
+      const { error: upErr } = await supabase.from('orders').update({ remarks: withIds }).eq('inventory_id', inventoryId);
+      if (upErr) { // could not record it on the order: give the unit back so stock is not stuck
+        await supabase.from('inventory_items').update({ status: 'In Stock', order_id: null, customer_name: null, reserved_at: null }).eq('id', u.id);
+      } else assigned = `${prd} in ${ctn}`;
+      break;
+    }
+  } catch { /* leave it unassigned */ }
+
+  return new Response(assigned ? `saved, unit ${assigned}` : 'saved');
 });
