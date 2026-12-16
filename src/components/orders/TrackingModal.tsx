@@ -3,6 +3,7 @@ import { X, Copy, Truck, MessageCircle, CheckCircle2, QrCode, Camera, Upload } f
 import type { Order } from '../../types';
 import { parseTrackingCode } from '../../utils/trackingParser';
 import { playScanSuccessSound } from '../../utils/audioFeedback';
+import { supabase } from '../../services/supabase';
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 
 interface TrackingModalProps {
@@ -13,6 +14,8 @@ interface TrackingModalProps {
 }
 
 export function TrackingModal({ isOpen, onClose, order, onSubmit }: TrackingModalProps) {
+  const [crmBusy, setCrmBusy] = useState(false);
+  const [crmNote, setCrmNote] = useState('');
   const [trackingNumber, setTrackingNumber] = useState('');
   const [copied, setCopied] = useState(false);
   const [sent, setSent] = useState(false);
@@ -214,9 +217,26 @@ export function TrackingModal({ isOpen, onClose, order, onSubmit }: TrackingModa
     setSent(true);
   };
 
-  const handleSaveAndSend = () => {
+  // CRM orders: the tracking message goes to the customer through the CRM automatically; if that fails the normal WhatsApp opens
+  const isCrm = /CRM:1/.test(order.notes || '');
+  const sendViaCrm = async (): Promise<boolean> => {
+    setCrmBusy(true); setCrmNote('');
+    try {
+      const { data, error } = await (supabase as any).functions.invoke('send-text-to-crm', { body: { phone: order.customer.phone || '', name: order.customer.name || '', text: message } });
+      if (error) { let m = ''; try { m = (await error.context?.json?.())?.error || ''; } catch { /* no body */ } throw new Error(m || 'Could not reach the sending service.'); }
+      if (data?.error) throw new Error(data.error);
+      setSent(true); setCrmNote('Tracking number sent to the customer on WhatsApp.');
+      return true;
+    } catch (e: any) {
+      setCrmNote((e?.message || 'Could not send.') + ' Use Send on WhatsApp instead.');
+      return false;
+    } finally { setCrmBusy(false); }
+  };
+
+  const handleSaveAndSend = async () => {
     if (!trackingNumber.trim()) return;
     onSubmit(trackingNumber.trim(), null);
+    if (isCrm) { if (!(await sendViaCrm())) openWhatsApp(); return; }
     openWhatsApp();
   };
 
@@ -424,12 +444,13 @@ export function TrackingModal({ isOpen, onClose, order, onSubmit }: TrackingModa
           {/* Primary: Save + Send WhatsApp */}
           <button
             onClick={handleSaveAndSend}
-            disabled={!trackingNumber.trim()}
+            disabled={!trackingNumber.trim() || crmBusy}
             className="w-full flex items-center justify-center gap-2 px-6 py-3 bg-[#25D366] hover:bg-[#128C7E] disabled:opacity-40 disabled:pointer-events-none text-white font-black rounded-xl text-sm shadow-lg shadow-[#25D366]/30 transition-all"
           >
             <MessageCircle className="w-4 h-4" />
-            Save &amp; Send via WhatsApp Business
+            {crmBusy ? 'Sending...' : isCrm ? 'Save & Send to customer (CRM)' : 'Save & Send via WhatsApp Business'}
           </button>
+          {crmNote && <p className="text-xs text-center text-slate-600 dark:text-slate-400">{crmNote}</p>}
 
           {/* Secondary row */}
           <div className="flex gap-2">
