@@ -145,7 +145,7 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, sentOn: 
     if (!streamRef.current && !(await startCamera())) return;
     const mime = pickMime();
     chunks.current = [];
-    const rec = new MediaRecorder(streamRef.current!, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 800_000 });
+    const rec = new MediaRecorder(streamRef.current!, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 500_000 });
     rec.ondataavailable = (e) => { if (e.data.size) chunks.current.push(e.data); };
     rec.onstop = () => {
       const b = new Blob(chunks.current, { type: (rec.mimeType || mime || 'video/mp4').split(';')[0] });

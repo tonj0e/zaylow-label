@@ -63,7 +63,12 @@ Deno.serve(async (req) => {
     if (!(video.type || '').includes('mp4')) return json({ error: 'WhatsApp only takes MP4 videos. This video was recorded as WebM: record it again on the phone, or send it by hand.' }, 400);
     const videoUrl = await put(video, `${orderId}/${stamp}.mp4`);
 
-    const err = await crmSend(base, key, { to, name: name || undefined, type: 'video', media_url: videoUrl, text });
+    // WhatsApp plays a video inline only up to 16 MB. A bigger video is sent as a file (limit 100 MB): the customer taps it to play.
+    const big = video.size > 15.5 * 1024 * 1024;
+    if (video.size > 95 * 1024 * 1024) return json({ error: 'This video is bigger than 95 MB. Record a shorter video.' }, 400);
+    const err = big
+      ? await crmSend(base, key, { to, name: name || undefined, type: 'document', media_url: videoUrl, filename: 'zaylow-packing-video.mp4', text })
+      : await crmSend(base, key, { to, name: name || undefined, type: 'video', media_url: videoUrl, text });
     if (err) return json({ error: err }, 502);
 
     if (card instanceof File) {
