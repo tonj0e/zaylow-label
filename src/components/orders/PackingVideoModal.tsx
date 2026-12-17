@@ -145,13 +145,19 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, sentOn: 
     if (!streamRef.current && !(await startCamera())) return;
     const mime = pickMime();
     chunks.current = [];
-    const rec = new MediaRecorder(streamRef.current!, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 500_000 });
-    rec.ondataavailable = (e) => { if (e.data.size) chunks.current.push(e.data); };
+    const rec = new MediaRecorder(streamRef.current!, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 1_200_000, audioBitsPerSecond: 64_000 });
+    // WhatsApp takes videos up to 16 MB: a sharper picture (1.2 Mbps), and the recording stops by itself just under the limit
+    let total = 0;
+    rec.ondataavailable = (e) => {
+      if (!e.data.size) return;
+      chunks.current.push(e.data); total += e.data.size;
+      if (total > 15 * 1024 * 1024 && rec.state === 'recording') { window.clearInterval(timer.current); rec.stop(); setNote('Stopped by itself: WhatsApp takes videos up to 16 MB.'); }
+    };
     rec.onstop = () => {
       const b = new Blob(chunks.current, { type: (rec.mimeType || mime || 'video/mp4').split(';')[0] });
       setPreviewFailed(false); setBlob(b); setPreviewUrl(URL.createObjectURL(b)); setPhase('review'); stopStream(); void VideoCache.put(order.id, b);
     };
-    rec.start();
+    rec.start(1000);
     recRef.current = rec;
     setSeconds(0); setPhase('recording');
     timer.current = window.setInterval(() => setSeconds((s) => s + 1), 1000);
