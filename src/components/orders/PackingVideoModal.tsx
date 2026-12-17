@@ -145,13 +145,13 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, sentOn: 
     if (!streamRef.current && !(await startCamera())) return;
     const mime = pickMime();
     chunks.current = [];
-    const rec = new MediaRecorder(streamRef.current!, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 1_200_000, audioBitsPerSecond: 64_000 });
-    // WhatsApp takes videos up to 16 MB: a sharper picture (1.2 Mbps), and the recording stops by itself just under the limit
+    const rec = new MediaRecorder(streamRef.current!, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 1_500_000, audioBitsPerSecond: 64_000 });
+    // Packing video is the proof, so it is long and sharp (1.5 Mbps). Over 15.5 MB it is sent to the customer as a file; the recording stops by itself just under the 95 MB sending limit
     let total = 0;
     rec.ondataavailable = (e) => {
       if (!e.data.size) return;
       chunks.current.push(e.data); total += e.data.size;
-      if (total > 15 * 1024 * 1024 && rec.state === 'recording') { window.clearInterval(timer.current); rec.stop(); setNote('Stopped by itself: WhatsApp takes videos up to 16 MB.'); }
+      if (total > 90 * 1024 * 1024 && rec.state === 'recording') { window.clearInterval(timer.current); rec.stop(); setNote('Stopped by itself: the video reached the largest size that can be sent.'); }
     };
     rec.onstop = () => {
       const b = new Blob(chunks.current, { type: (rec.mimeType || mime || 'video/mp4').split(';')[0] });
@@ -166,17 +166,24 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, sentOn: 
   const stop = () => { window.clearInterval(timer.current); recRef.current?.stop(); };
   const again = () => { setBlob(null); setPreviewUrl(''); setPhase('idle'); void startCamera(); };
 
+  /** Saves the video to Google Drive and remembers it on the order. Returns true when it is saved. */
+  const saveToDrive = async (vid: Blob): Promise<boolean> => {
+    if (!clientId.trim()) { setNeedId(true); return false; }
+    const ext = vid.type.includes('mp4') ? 'mp4' : 'webm';
+    const id = await DriveService.upload(clientId.trim(), vid, `${order.id} - ${order.customer.name}.${ext}`);
+    await DataService.setPackingVideo(order.id, id);
+    setFileId(id); onSaved(order.id, id);
+    return true;
+  };
+
   const save = async () => {
     if (!blob) return;
-    if (!clientId.trim()) { setNeedId(true); return; }
     setPhase('saving'); setError('');
     try {
-      const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
-      const id = await DriveService.upload(clientId.trim(), blob, `${order.id} - ${order.customer.name}.${ext}`);
-      await DataService.setPackingVideo(order.id, id);
-      setFileId(id); onSaved(order.id, id); setPhase('done');
+      if (!(await saveToDrive(blob))) { setPhase('review'); return; }
+      setPhase('done');
       // CRM orders: the video goes to the customer straight after it is saved, no extra press
-      if (/CRM:1/.test(order.notes || '') && !sentOn) void sendViaCrm(blob);
+      if (/CRM:1/.test(order.notes || '') && !sentOn) void sendViaCrm(blob, true);
     } catch (e: any) {
       setError(e?.message || 'Could not save the video.'); setPhase('review');
     }
@@ -250,12 +257,17 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, sentOn: 
 
   /** Sends the video (and the warranty card) straight to the customer through the WhatsApp CRM: no copy and paste. */
   const [crmSending, setCrmSending] = useState(false);
-  const sendViaCrm = async (given?: Blob) => {
+  const sendViaCrm = async (given?: Blob, alreadySaved = false) => {
     setError(''); setNote('');
     const vid = given || blob;
     if (!vid) { const got = await loadFromDrive(); if (got) setNote('The video is ready on this device. Press Send to customer once more.'); return; }
     setCrmSending(true);
     try {
+      // the video must be in Google Drive too: if it is not saved yet, it is saved first
+      if (!alreadySaved && !fileId) {
+        if (!(await saveToDrive(vid))) { setCrmSending(false); return; }
+        setPhase('done');
+      }
       const form = new FormData();
       form.append('video', new File([vid], `ZAYLOW packing ${order.id}.mp4`, { type: vid.type || 'video/mp4' }));
       if (eligible && attachCard && cardBlob) form.append('card', new File([cardBlob], `warranty-${order.id}.png`, { type: 'image/png' }));
