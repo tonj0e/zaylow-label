@@ -4,6 +4,7 @@ import type { Order } from '../../types';
 import { DriveService } from '../../services/driveService';
 import { DataService } from '../../services/dataService';
 import { supabase } from '../../services/supabase';
+import { prepareVideoForWhatsApp } from '../../utils/whatsappVideo';
 import { VideoCache } from '../../services/videoCache';
 import { WarrantyCard } from '../warranty/WarrantyCard';
 import { warrantyCardProps, hasWarranty } from '../../utils/warrantyCardProps';
@@ -268,8 +269,11 @@ export const PackingVideoModal: React.FC<Props> = ({ order, existingId, sentOn: 
         if (!(await saveToDrive(vid))) { setCrmSending(false); return; }
         setPhase('done');
       }
+      setNote('Preparing the video for WhatsApp...');
+      const ready = await prepareVideoForWhatsApp(vid);
+      setNote('');
       const form = new FormData();
-      form.append('video', new File([vid], `ZAYLOW packing ${order.id}.mp4`, { type: vid.type || 'video/mp4' }));
+      form.append('video', new File([ready], `ZAYLOW packing ${order.id}.mp4`, { type: ready.type || 'video/mp4' }));
       if (eligible && attachCard && cardBlob) form.append('card', new File([cardBlob], `warranty-${order.id}.png`, { type: 'image/png' }));
       form.append('orderId', order.id);
       form.append('phone', order.customer.phone || '');
