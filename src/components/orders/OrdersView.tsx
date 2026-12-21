@@ -75,7 +75,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
   const [sentVideos, setSentVideos] = useState<Record<string, string | null>>({});
   const sentOf = (o: Order) => (o.id in sentVideos ? sentVideos[o.id] || '' : (o.notes || '').match(/PKS:(\d{4}-\d{2}-\d{2})/)?.[1] || '');
   const videoOf = (o: Order) => savedVideos[o.id] || (o.notes || '').match(/PKV:([^\s|]+)/)?.[1] || '';
-  const needsScan = (o: Order) => /WEB:1|CRM:1/.test(o.notes || '') && !o.cartonId;
+  const needsScan = (o: Order) => /WEB:1|CRM:1/.test(o.notes || '') && !o.cartonId && !/HUB:/.test(o.notes || '');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(1);
 
@@ -314,6 +314,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                       {(videoOf(o) || sentOf(o)) && (sentOf(o)
                         ? <span className="inline-block mt-1 mr-1 text-[11px] font-bold rounded-full px-2 py-0.5" style={{ background: 'color-mix(in srgb, var(--lime) 24%, var(--card2))' }}>Video sent ✓</span>
                         : <span className="inline-block mt-1 mr-1 text-[11px] font-bold rounded-full px-2 py-0.5" style={{ background: 'color-mix(in srgb, #f5a623 22%, var(--card2))' }}>Video not sent</span>)}
+                      {/HUB:/.test(o.notes || '') && <span className="inline-block mt-1 mr-1 text-[11px] font-bold rounded-full px-2 py-0.5" style={{ background: 'color-mix(in srgb, #f5a623 22%, var(--card2))' }}>Friend's hub · cost ₹{(o.notes || '').match(/HUB:(\d+)/)?.[1]}</span>}
                       {/REPL:/.test(o.notes || '') && <span className="inline-block mt-1 mr-1 text-[11px] font-bold rounded-full px-2 py-0.5" style={{ background: 'color-mix(in srgb, #8b5cf6 22%, var(--card2))' }}>Free replacement for {(o.notes || '').match(/REPL:([^\s|]+)/)?.[1]}</span>}
                       {/HOLD:/.test(o.notes || '') && <span className="inline-block mt-1 text-[11px] font-bold rounded-full px-2 py-0.5" style={{ background: 'color-mix(in srgb, #f5a623 22%, var(--card2))' }}>Pre-booked, not paid</span>}
                     </div>

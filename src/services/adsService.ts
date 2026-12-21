@@ -19,6 +19,8 @@ export const SETTING_LABEL: Record<keyof Settings, string> = {
 export const isInfluencerOrder = (o: { notes?: string }) => /INF:|HOLD:/.test(o.notes || '');
 /** A free replacement sent to a customer: not a sale and not an order in the counts, but the unit, packing and shipping cost money. */
 export const isReplacementOrder = (o: { notes?: string }) => /REPL:/.test(o.notes || '');
+/** An order shipped by a friend's hub (HUB:<total cost>): nothing from our stock, the cost is the whole amount we pay. */
+export const hubCostOf = (o: { notes?: string }) => { const m = (o.notes || '').match(/HUB:(\d+)/); return m ? Number(m[1]) : 0; };
 export const isHeldOrder = (o: { notes?: string }) => /HOLD:/.test(o.notes || '');
 
 const num = (v: unknown) => (v === null || v === undefined || v === '' ? 0 : Number(v) || 0);
@@ -193,10 +195,11 @@ export const buildStats = (orders: Order[], spend: Map<string, number>, s: Setti
     }
     r.orders += 1;
     if (o.status === 'Delivered' || o.status === 'Claims') { // a claim is opened on a parcel that was already delivered
-      const c = (/REBOOK:/.test(o.notes || '') ? 0 : s.product_cost * qty) + packingFor(v, s) + ship; // a rebooked parcel reuses the returned unit
+      const hub = hubCostOf(o);
+      const c = hub > 0 ? hub : (/REBOOK:/.test(o.notes || '') ? 0 : s.product_cost * qty) + packingFor(v, s) + ship; // a hub order costs exactly what the hub charged; a rebooked parcel reuses the returned unit
       r.delivered += 1; r.revenue += v; r.costs += c; r.profitBeforeAds += v - c;
     } else if (o.status === 'Returned') {
-      const c = packingFor(v, s) + ship + s.return_shipping;
+      const c = hubCostOf(o) > 0 ? 0 : packingFor(v, s) + ship + s.return_shipping; // a hub return is settled with the hub, not counted here
       r.returned += 1; r.costs += c; r.profitBeforeAds -= c;
     } else if (o.status === 'Cancelled') r.cancelled += 1;
     else r.open += 1;

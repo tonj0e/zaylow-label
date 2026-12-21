@@ -12,6 +12,7 @@ export interface OrderChanges {
   orderDate?: string;
   /** Pre-booked: waiting for payment, so it is left out of every count. */
   hold: boolean;
+  hubCost: string; // total cost (₹) when a friend's hub ships it; empty otherwise
 }
 
 interface Props {
@@ -66,8 +67,9 @@ export const OrderEditModal: React.FC<Props> = ({ order, onClose, onSave, onSave
     paymentType: order.paymentType as 'COD' | 'Prepaid',
     codAmount: String(order.codAmount ?? 0),
     advancePaid: String(order.advancePaid ?? 0),
-    notes: notesOf(order.notes).replace(/\s*HOLD:1/g, '').trim(),
+    notes: notesOf(order.notes).replace(/\s*HOLD:1/g, '').replace(/\s*HUB:\d+/g, '').trim(),
     hold: /HOLD:/.test(order.notes || ''),
+    hubCost: (order.notes || '').match(/HUB:(\d+)/)?.[1] || '',
     orderDate: isoDay(order.createdAt),
     warranty: WARRANTY_CHOICES.some(([v]) => v === String(currentWarrantyDays(order))) ? String(currentWarrantyDays(order)) : 'custom',
     warrantyCustom: String(currentWarrantyDays(order) || ''),
@@ -99,7 +101,7 @@ export const OrderEditModal: React.FC<Props> = ({ order, onClose, onSave, onSave
   const warrantyChanged = wantedWarranty !== currentWarrantyDays(order);
 
   const changes = (): OrderChanges => ({
-    name: f.name, phone: f.phone, addressLine: f.addressLine, landmark: f.landmark, city: f.city, district: f.district, state: f.state, pinCode: f.pinCode, courier: f.courier, notes: f.hold ? `${f.notes} HOLD:1`.trim() : f.notes, hold: f.hold,
+    name: f.name, phone: f.phone, addressLine: f.addressLine, landmark: f.landmark, city: f.city, district: f.district, state: f.state, pinCode: f.pinCode, courier: f.courier, notes: `${f.notes}${f.hold ? ' HOLD:1' : ''}${parseInt(f.hubCost) > 0 ? ` HUB:${parseInt(f.hubCost)}` : ''}`.trim(), hold: f.hold,
     warrantyDays: warrantyChanged ? wantedWarranty : undefined,
     orderDate: f.orderDate && f.orderDate !== isoDay(order.createdAt) ? f.orderDate : (/HOLD:/.test(order.notes || '') && !f.hold ? isoDay(new Date().toISOString()) : undefined),
     paymentType: f.paymentType,
@@ -193,6 +195,10 @@ export const OrderEditModal: React.FC<Props> = ({ order, onClose, onSave, onSave
               {f.warranty === 'custom' && <Field label="Warranty days"><input className="k-field" type="number" min="1" name="warrantyCustom" value={f.warrantyCustom} onChange={set} /></Field>}
             </div>
             <label className="flex items-start gap-3 sm:col-span-2 rounded-xl k-card2 p-3 cursor-pointer"><input type="checkbox" checked={f.hold} onChange={(e) => setF((p) => ({ ...p, hold: e.target.checked }))} className="mt-1 w-4 h-4" style={{ accentColor: 'var(--lime)' }} /><span className="text-sm"><b>Pre-booked: payment not received yet.</b> You can pack it and send the video. It is not counted in orders or sales until you untick this. It then counts from that day.</span></label>
+            <div className="sm:col-span-2 rounded-xl k-card2 p-3 space-y-2">
+              <p className="text-sm"><b>Shipped by a friend's hub</b> (we do not stock it). No scan is needed. Put the total cost: the hub's price, shipping and packing together. Profit uses this cost.</p>
+              <Field label="Total cost (₹), empty if not from a hub"><input className="k-field font-mono" inputMode="numeric" name="hubCost" value={f.hubCost} onChange={(e) => setF((p) => ({ ...p, hubCost: e.target.value.replace(/\D/g, '') }))} placeholder="e.g. 293" /></Field>
+            </div>
             <Field label="Order date"><input className="k-field" type="date" name="orderDate" max={isoDay(new Date().toISOString())} value={f.orderDate} onChange={set} /></Field>
             <Field label="Note"><input className="k-field" name="notes" value={f.notes} onChange={set} placeholder="Optional" /></Field>
           </fieldset>
