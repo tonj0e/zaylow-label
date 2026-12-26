@@ -1,0 +1,12 @@
+-- Phone / computer notifications for new orders. Run once in Supabase SQL Editor (label-generator). Safe to run again.
+create table if not exists public.push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  endpoint text unique not null,
+  p256dh text not null,
+  auth text not null,
+  label text,
+  created_at timestamptz default now()
+);
+alter table public.push_subscriptions enable row level security;
+drop policy if exists "signed in users only" on public.push_subscriptions;
+create policy "signed in users only" on public.push_subscriptions for all to authenticated using (true) with check (true);

@@ -2,23 +2,25 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { CompanySettings, CourierName, PaymentType } from '../../types';
 import { IntegrationService, type IntegrationSetting } from '../../services/integrationService';
 import {
-  Building2, Check, Download, Eye, EyeOff, History, Link2, Loader2, MapPin, Printer, RefreshCw, Save, Send, Store, Truck, X,
+  Bell, Building2, Check, Download, Eye, EyeOff, History, Link2, Loader2, MapPin, Printer, RefreshCw, Save, Send, Store, Truck, X,
 } from 'lucide-react';
 import { loadTelegramConfig, saveTelegramConfig, sendTelegramMessage, TelegramMessages, type TelegramConfig } from '../../services/telegramService';
 import { DataService } from '../../services/dataService';
+import { PushCard } from './PushCard';
 
 interface SettingsViewProps {
   settings: CompanySettings;
   onSaveSettings: (newSettings: CompanySettings) => void;
 }
 
-type Section = 'company' | 'warehouse' | 'printing' | 'integrations' | 'telegram';
+type Section = 'company' | 'warehouse' | 'printing' | 'integrations' | 'telegram' | 'notifications';
 
 const SECTIONS: { key: Section; label: string; hint: string; icon: React.ReactNode }[] = [
   { key: 'company', label: 'Company', hint: 'Name, tagline and logo', icon: <Building2 className="w-4 h-4" /> },
   { key: 'warehouse', label: 'Sender address', hint: 'The From address on labels', icon: <MapPin className="w-4 h-4" /> },
   { key: 'printing', label: 'Labels and printing', hint: 'Paper, quality and defaults', icon: <Printer className="w-4 h-4" /> },
   { key: 'integrations', label: 'Couriers and stores', hint: 'Connect Delhivery, Shopify and more', icon: <Link2 className="w-4 h-4" /> },
+  { key: 'notifications', label: 'Order notifications', hint: 'A push when an order arrives', icon: <Bell className="w-4 h-4" /> },
   { key: 'telegram', label: 'Telegram alerts', hint: 'Order messages on your phone', icon: <Send className="w-4 h-4" /> },
 ];
 
@@ -416,6 +418,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, onSaveSett
           )}
 
           {/* TELEGRAM */}
+          {section === 'notifications' && <PushCard />}
+
           {section === 'telegram' && (
             <div className="space-y-4">
               <div className="k-card p-5 sm:p-6 k-rise" style={{ ['--i' as string]: 0 }}>
