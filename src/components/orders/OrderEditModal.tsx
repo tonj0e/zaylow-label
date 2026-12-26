@@ -12,7 +12,6 @@ export interface OrderChanges {
   orderDate?: string;
   /** Pre-booked: waiting for payment, so it is left out of every count. */
   hold: boolean;
-  hubCost: string; // total cost (₹) when a friend's hub ships it; empty otherwise
 }
 
 interface Props {
