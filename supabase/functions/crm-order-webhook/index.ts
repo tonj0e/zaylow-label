@@ -92,7 +92,9 @@ Deno.serve(async (req) => {
   const place = await lookupPincode(pincode);
   const product = await stockName(supabase, clean(o.product_name) || 'Period Massager Premium');
 
-  const remarks = `CRM:1 QTY:1 ${paid > 0 ? `ADV:${paid} ` : ''}DST:${clean(o.district, 60) || place.district}`.trim();
+  // Gift hamper, card message and colour from the chat: shown to the packer. Typed words must not look like our remarks tags.
+  const note = clean(o.note, 450).replace(/\b(HOLD|HUB|REPL|WEB|CRM|QTY|ADV|CTN|PRD|DST|LMK|DLV|WCP|PKV|PKS):/gi, '$1 ');
+  const remarks = `${note} CRM:1 QTY:1 ${paid > 0 ? `ADV:${paid} ` : ''}DST:${clean(o.district, 60) || place.district}`.trim();
 
   const { error } = await supabase.from('orders').insert({
     inventory_id: inventoryId,

@@ -319,6 +319,12 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                       {/HOLD:/.test(o.notes || '') && <span className="inline-block mt-1 text-[11px] font-bold rounded-full px-2 py-0.5" style={{ background: 'color-mix(in srgb, #f5a623 22%, var(--card2))' }}>Pre-booked, not paid</span>}
                     </div>
 
+                    {/CRM:1/.test(o.notes || '') && /^(GIFT HAMPER|Colour:)/.test(o.notes || '') && (
+                      <p className="order-last lg:col-span-full w-full text-xs rounded-xl px-3 py-2 break-words" style={{ background: /^GIFT HAMPER/.test(o.notes || '') ? 'color-mix(in srgb, #ec4899 18%, var(--card2))' : 'var(--card2)' }}>
+                        {(o.notes || '').split('CRM:1')[0].trim()}
+                      </p>
+                    )}
+
                     <label className="order-3 lg:order-7 flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: STATUS_DOT[o.status] || '#94a3b8' }} />
                       <select aria-label={`Status of ${o.id}`} value={o.status} onChange={(e) => changeStatus(o, e.target.value as OrderStatus)} className="k-field" style={{ padding: '.4rem .7rem', borderRadius: 999, fontSize: '.8rem', fontWeight: 600, width: 'auto', background: `color-mix(in srgb, ${STATUS_DOT[o.status] || '#94a3b8'} 14%, var(--card2))`, borderColor: `color-mix(in srgb, ${STATUS_DOT[o.status] || '#94a3b8'} 38%, var(--line))` }}>
